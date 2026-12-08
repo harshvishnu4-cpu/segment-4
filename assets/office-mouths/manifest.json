@@ -1,0 +1,87 @@
+{
+  "stand-ananya": {
+    "x": 529,
+    "y": 130,
+    "width": 49,
+    "height": 26,
+    "frames": [
+      "rest",
+      "closed",
+      "small",
+      "wide",
+      "ee",
+      "oh",
+      "oo",
+      "teeth"
+    ],
+    "src": "assets/office-mouths/stand-ananya.png"
+  },
+  "arrive-ananya": {
+    "x": 531,
+    "y": 132,
+    "width": 49,
+    "height": 29,
+    "frames": [
+      "rest",
+      "closed",
+      "small",
+      "wide",
+      "ee",
+      "oh",
+      "oo",
+      "teeth"
+    ],
+    "src": "assets/office-mouths/arrive-ananya.png"
+  },
+  "stand-officer": {
+    "x": 1161,
+    "y": 195,
+    "width": 55,
+    "height": 31,
+    "frames": [
+      "rest",
+      "closed",
+      "small",
+      "wide",
+      "ee",
+      "oh",
+      "oo",
+      "teeth"
+    ],
+    "src": "assets/office-mouths/stand-officer.png"
+  },
+  "arrive-officer": {
+    "x": 1159,
+    "y": 194,
+    "width": 55,
+    "height": 39,
+    "frames": [
+      "rest",
+      "closed",
+      "small",
+      "wide",
+      "ee",
+      "oh",
+      "oo",
+      "teeth"
+    ],
+    "src": "assets/office-mouths/arrive-officer.png"
+  },
+  "desk-officer": {
+    "x": 944,
+    "y": 224,
+    "width": 77,
+    "height": 38,
+    "frames": [
+      "rest",
+      "closed",
+      "small",
+      "wide",
+      "ee",
+      "oh",
+      "oo",
+      "teeth"
+    ],
+    "src": "assets/office-mouths/desk-officer.png"
+  }
+}

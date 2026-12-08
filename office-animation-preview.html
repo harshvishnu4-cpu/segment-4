@@ -1,0 +1,16 @@
+<!doctype html><html lang="en"><meta charset="utf-8"><meta name="viewport" content="width=device-width,initial-scale=1"><title>Office mouth animation</title>
+<style>body{margin:0;background:#202526;color:#fff;font:16px system-ui}main{max-width:1200px;margin:32px auto;padding:0 20px}h1{font-size:24px}#viewport{width:100%;aspect-ratio:1672/941;overflow:hidden;border-radius:12px}#scene{position:relative;width:1672px;height:941px;transform-origin:0 0}#scene>img{width:1672px;height:941px}nav{display:flex;flex-wrap:wrap;gap:12px;margin:20px 0}button,select{font:inherit;padding:10px 16px;border:0;border-radius:7px}button{cursor:pointer}p{color:#c8d3d3}#status{min-height:24px}</style>
+<main><h1>Character talking animation</h1><div id="viewport"><div id="scene"></div></div><nav><select id="shot" aria-label="Scene"><option value="stand">Registration desk</option><option value="arrive">Greeting</option><option value="desk">Officer close-up</option></select><button id="ananya">Ananya talks</button><button id="officer">Officer talks</button><button id="both">Play conversation</button><button id="stop">Stop</button><label><input id="voice" type="checkbox"> Browser voice</label></nav><div id="status" aria-live="polite"></div><p>Eight mouth frames per character and shot. Silent by default; enable browser voice for a spoken preview.</p></main>
+<script src="js/office-lips.js"></script><script>
+const scene=document.querySelector('#scene'),shot=document.querySelector('#shot'),status=document.querySelector('#status');
+const sources={stand:'office-standing.webp',arrive:'office-arrival.webp',desk:'office-officer-closeup.webp'};
+let generation=0,timer=null;
+function stop(){generation++;clearTimeout(timer);speechSynthesis.cancel();OfficeLips.stop();status.textContent='';}
+function mount(){stop();scene.innerHTML=`<img src="assets/${sources[shot.value]}" alt="Registration office">${OfficeLips.markup(shot.value)}`;document.querySelector('#ananya').disabled=shot.value==='desk';}
+function scale(){scene.style.transform=`scale(${document.querySelector('#viewport').clientWidth/1672})`;}
+function speak(who,line,done){const token=generation;status.textContent=(who==='ananya'?'Ananya: ':'Officer: ')+line;OfficeLips.talk(who,true,line);const end=()=>{if(token!==generation)return;clearTimeout(timer);OfficeLips.talk(who,false);if(done)done();};if(document.querySelector('#voice').checked){const u=new SpeechSynthesisUtterance(line);u.rate=.9;u.pitch=who==='officer'?.75:1.1;u.onboundary=e=>{if(token===generation)OfficeLips.sync(who,e.charIndex);};u.onend=end;u.onerror=end;speechSynthesis.speak(u);timer=setTimeout(end,12000);}else timer=setTimeout(end,who==='ananya'?3700:4200);}
+const lines={ananya:'Hello, I would like to register. Could you help me?',officer:'Of course. Please fill in your name on this form.'};
+for(const who of ['ananya','officer'])document.querySelector('#'+who).onclick=()=>{stop();speak(who,lines[who]);};
+document.querySelector('#both').onclick=()=>{stop();if(shot.value==='desk'){shot.value='stand';mount();}speak('ananya',lines.ananya,()=>{timer=setTimeout(()=>speak('officer',lines.officer),450);});};
+document.querySelector('#stop').onclick=stop;shot.onchange=mount;window.addEventListener('resize',scale);OfficeLips.preload();mount();scale();
+</script></html>

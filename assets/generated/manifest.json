@@ -1,0 +1,181 @@
+{
+  "reference": "assets/office-arrival.webp",
+  "assets": [
+    {
+      "name": "office-seated",
+      "file": "office-seated.webp",
+      "source": "office-seated.png",
+      "width": 1672,
+      "height": 941
+    },
+    {
+      "name": "office-take-form-corrected",
+      "file": "office-take-form-corrected.webp",
+      "source": "office-take-form-corrected.png",
+      "width": 1672,
+      "height": 941
+    },
+    {
+      "name": "office-writing",
+      "file": "office-writing.webp",
+      "source": "office-writing.png",
+      "width": 1672,
+      "height": 941
+    },
+    {
+      "name": "office-submit",
+      "file": "office-submit.webp",
+      "source": "office-submit.png",
+      "width": 1672,
+      "height": 941
+    },
+    {
+      "name": "office-collect-bag",
+      "file": "office-collect-bag.webp",
+      "source": "office-collect-bag.png",
+      "width": 1672,
+      "height": 941
+    },
+    {
+      "name": "office-leaving",
+      "file": "office-leaving.webp",
+      "source": "office-leaving.png",
+      "width": 1672,
+      "height": 941
+    },
+    {
+      "name": "lobby",
+      "file": "lobby.webp",
+      "source": "lobby.png",
+      "width": 1600,
+      "height": 900
+    },
+    {
+      "name": "kitchen",
+      "file": "kitchen.webp",
+      "source": "kitchen.png",
+      "width": 1760,
+      "height": 720
+    },
+    {
+      "name": "market",
+      "file": "market.webp",
+      "source": "market.png",
+      "width": 1760,
+      "height": 720
+    },
+    {
+      "name": "station",
+      "file": "station.webp",
+      "source": "station.png",
+      "width": 1760,
+      "height": 720
+    },
+    {
+      "name": "chore",
+      "file": "chore.webp",
+      "source": "chore.png",
+      "width": 1760,
+      "height": 720
+    },
+    {
+      "name": "classroom",
+      "file": "classroom.webp",
+      "source": "classroom.png",
+      "width": 1760,
+      "height": 720
+    },
+    {
+      "name": "portraits / mother",
+      "file": "portraits/mother.webp",
+      "source": "portraits/mother.png",
+      "width": 512,
+      "height": 512
+    },
+    {
+      "name": "portraits / father",
+      "file": "portraits/father.webp",
+      "source": "portraits/father.png",
+      "width": 512,
+      "height": 512
+    },
+    {
+      "name": "portraits / staff",
+      "file": "portraits/staff.webp",
+      "source": "portraits/staff.png",
+      "width": 512,
+      "height": 512
+    },
+    {
+      "name": "portraits / sister",
+      "file": "portraits/sister.webp",
+      "source": "portraits/sister.png",
+      "width": 512,
+      "height": 512
+    },
+    {
+      "name": "portraits / teacher",
+      "file": "portraits/teacher.webp",
+      "source": "portraits/teacher.png",
+      "width": 512,
+      "height": 512
+    },
+    {
+      "name": "portraits / senior",
+      "file": "portraits/senior.webp",
+      "source": "portraits/senior.png",
+      "width": 512,
+      "height": 512
+    },
+    {
+      "name": "cards / contact",
+      "file": "cards/contact.webp",
+      "source": "cards/contact.png",
+      "width": 591,
+      "height": 444
+    },
+    {
+      "name": "cards / sign",
+      "file": "cards/sign.webp",
+      "source": "cards/sign.png",
+      "width": 592,
+      "height": 444
+    },
+    {
+      "name": "cards / submit",
+      "file": "cards/submit.webp",
+      "source": "cards/submit.png",
+      "width": 591,
+      "height": 444
+    },
+    {
+      "name": "cards / tray",
+      "file": "cards/tray.webp",
+      "source": "cards/tray.png",
+      "width": 591,
+      "height": 443
+    },
+    {
+      "name": "cards / bag",
+      "file": "cards/bag.webp",
+      "source": "cards/bag.png",
+      "width": 592,
+      "height": 443
+    },
+    {
+      "name": "cards / pen",
+      "file": "cards/pen.webp",
+      "source": "cards/pen.png",
+      "width": 591,
+      "height": 443
+    }
+  ],
+  "audit": {
+    "status": "CLEAR",
+    "political_sensitivity": "No political figures, logos, or claims.",
+    "factual_claims": "Fictional educational scenes; no external data claims.",
+    "cultural_sensitivity": "Respectful everyday Indian settings.",
+    "inclusivity": "Respectful character depictions.",
+    "brand_voice": "Friendly instructional visual tone."
+  }
+}
