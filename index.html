@@ -3,65 +3,65 @@
 <head>
   <meta charset="utf-8">
   <meta name="viewport" content="width=device-width, initial-scale=1">
-  <title>Segment 4 — Instructions and Debrief</title>
-  <link rel="preconnect" href="https://fonts.googleapis.com">
-  <link rel="preconnect" href="https://fonts.gstatic.com" crossorigin>
-  <link href="https://fonts.googleapis.com/css2?family=Nunito+Sans:opsz,wght@6..12,400;6..12,600;6..12,700;6..12,800&display=swap" rel="stylesheet">
-  <link rel="stylesheet" href="css/style.css">
+  <title>Segment 4 · Instructions and Debrief</title>
+  <link rel="stylesheet" href="css/style.css?v=6">
 </head>
 <body>
-  <!-- Fixed 1920 × 1080 stage, scaled to fit the window (16:9) -->
-  <main id="stage">
-    <!-- Stage 2: persistent registration-office scene -->
+  <!-- Fixed 1920 × 1080 stage (16:9), scaled to fit the window. Layout follows DESIGN.md:
+       navy frame → light panel → header, instruction panel, visual card (left), answers card (right), feedback bar. -->
+  <main id="stage" data-layout="hub">
+    <div id="frame" aria-hidden="true"></div>
+
+    <!-- body cards: the visual on the left, the answers on the right -->
+    <div id="vcard" aria-hidden="true"></div>
+    <!-- Stage 2: the registration office (nine illustrations), placed inside the visual card -->
     <div id="office" hidden></div>
-
-    <!-- Per-screen content (narrator screens, sorting, everyday scenes) -->
+    <!-- per-screen visuals: opening scene, teaching card, pictures, sentence cards -->
     <div id="view"></div>
-
-    <!-- Stage 2: Ananya's form, filled in step by step -->
+    <!-- who is speaking, under the picture -->
+    <div id="say" hidden></div>
+    <!-- Stage 2: Ananya's copy of the form, filled in step by step -->
     <aside id="pip" hidden aria-label="Ananya's registration form">
       <div class="pip-title">Registration form</div>
-      <div class="pip-row"><span>1 · Name</span><b id="pip-name">Ananya</b></div>
-      <div class="pip-row"><span>2 · Contact number</span><b id="pip-contact">90000 12345</b></div>
-      <div class="pip-row"><span>3 · Signature</span>
+      <div class="pip-row"><span>Name</span><b id="pip-name">Ananya</b></div>
+      <div class="pip-row"><span>Contact number</span><b id="pip-contact">90000 12345</b></div>
+      <div class="pip-row"><span>Signature</span>
         <svg viewBox="0 0 200 46" aria-hidden="true"><path id="pip-sign" pathLength="100" d="M6 32C18 2 32 2 28 24S40 42 50 18S62 6 66 26S82 36 94 16S108 10 112 26S142 36 192 12"/></svg>
       </div>
     </aside>
+    <section id="acard" aria-label="Your answer"></section>
 
-    <div id="banner"></div>
-
-    <!-- Bottom interaction area: action cards, sentence options, word tiles -->
-    <section id="panel" hidden aria-label="Activity"></section>
+    <!-- top: the question / what to do -->
+    <div id="instr" role="heading" aria-level="2"></div>
+    <!-- bottom: right / not quite / here it is -->
+    <div id="fb" role="status" aria-live="polite"></div>
 
     <header id="topbar">
+      <button id="btn-back" class="round" type="button" aria-label="Back to the stages"></button>
       <div id="dots" aria-hidden="true"></div>
-      <h1 id="prompt"></h1>
-      <div id="tools">
-        <svg id="timer" viewBox="0 0 44 44" hidden aria-hidden="true">
-          <circle class="tr" cx="22" cy="22" r="18"/><circle class="tp" cx="22" cy="22" r="18"/>
-        </svg>
-        <button id="btn-replay" type="button" aria-label="Listen again"></button>
-        <button id="btn-sound" type="button" aria-label="Sound on or off" aria-pressed="false"></button>
-        <button id="btn-full" type="button" aria-label="Full screen"></button>
-      </div>
+      <h1 id="title"></h1>
+      <span class="grow"></span>
+      <button id="btn-hint" type="button" hidden><img src="assets/swiftee/thinking.webp" alt="">Hint</button>
+      <button id="btn-pause" class="round" type="button" aria-label="Pause"></button>
+      <button id="btn-replay" class="round" type="button" aria-label="Listen again"></button>
+      <svg id="timer" viewBox="0 0 64 38" hidden aria-hidden="true"><path class="tr" d="M6 32A26 26 0 0 1 58 32"/><path class="tp" d="M6 32A26 26 0 0 1 58 32"/></svg>
     </header>
 
-    <div id="caption" role="status" aria-live="polite"><span class="who"></span><span class="say"></span></div>
+    <!-- stages screen (roadmap) -->
+    <section id="hub" aria-label="Stages"></section>
 
-    <div id="cover">
-      <p class="kicker">Segment 4</p>
-      <h2>Instructions and Debrief</h2>
-      <p class="sub">Listen, spot the instruction, and follow the steps in order.</p>
-      <button id="btn-start" type="button">Start</button>
-      <p class="note">Turn your sound on</p>
-    </div>
+    <!-- review only (?review): jump to any screen -->
+    <button id="btn-jump" class="round" type="button" hidden aria-label="Jump to a screen"></button>
+    <nav id="jump" hidden aria-label="Jump to a screen"></nav>
+
+    <div id="modal" hidden role="dialog" aria-modal="true"></div>
   </main>
 
   <script src="vendor/gsap.min.js"></script>
   <script src="vendor/Draggable.min.js"></script>
   <script src="vendor/confetti.min.js"></script>
-  <script src="js/art.js"></script>
-  <script src="js/office-lips.js"></script>
-  <script src="js/app.js"></script>
+  <script src="js/art.js?v=6"></script>
+  <script src="js/office-lips.js?v=6"></script>
+  <script src="js/app.js?v=6"></script>
 </body>
 </html>

@@ -18,7 +18,11 @@ window.ART = (() => {
     info: ic(`<circle cx="12" cy="12" r="9.5" ${S} stroke-width="2"/><path d="M12 11v6" ${S} stroke-width="2.6"/><circle cx="12" cy="7.4" r="1.5" fill="currentColor"/>`),
     act: ic(`<circle cx="12" cy="12" r="9.5" ${S} stroke-width="2"/><path d="M7.5 12h8M12.5 8.5L16 12l-3.5 3.5" ${S} stroke-width="2.4"/>`),
     arrow: ic(`<path d="M4 12h15M13 6l6 6-6 6" ${S} stroke-width="2.6"/>`),
-    full: ic(`<path d="M4 9V4h5M15 4h5v5M20 15v5h-5M9 20H4v-5" ${S} stroke-width="2.4"/>`)
+    full: ic(`<path d="M4 9V4h5M15 4h5v5M20 15v5h-5M9 20H4v-5" ${S} stroke-width="2.4"/>`),
+    back: ic(`<path d="M14.5 5.5L8 12l6.5 6.5" ${S} stroke-width="2.8"/>`),
+    pause: ic(`<rect x="6.5" y="5" width="3.6" height="14" rx="1.4" fill="currentColor"/><rect x="13.9" y="5" width="3.6" height="14" rx="1.4" fill="currentColor"/>`),
+    bulb: ic(`<path d="M9 17.5h6M10 20.5h4M12 3.5a6 6 0 0 0-3.6 10.8c.7.6 1.1 1.4 1.1 2.2h5c0-.8.4-1.6 1.1-2.2A6 6 0 0 0 12 3.5z" ${S} stroke-width="2"/>`),
+    menu: ic(`<path d="M4.5 7h15M4.5 12h15M4.5 17h15" ${S} stroke-width="2.4"/>`)
   };
 
   /* ---------- Action cards ----------
