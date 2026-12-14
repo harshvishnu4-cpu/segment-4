@@ -4,21 +4,22 @@
   <meta charset="utf-8">
   <meta name="viewport" content="width=device-width, initial-scale=1">
   <title>Segment 4 · Instructions and Debrief</title>
-  <link rel="stylesheet" href="css/style.css?v=6">
+  <link rel="stylesheet" href="css/style.css?v=7">
 </head>
 <body>
-  <!-- Fixed 1920 × 1080 stage (16:9), scaled to fit the window. Layout follows DESIGN.md:
-       navy frame → light panel → header, instruction panel, visual card (left), answers card (right), feedback bar. -->
+  <!-- Fixed 1280 × 720 stage (16:9), scaled to fit the window. Layout follows LAYOUT-FORMATS.md:
+       navy frame → panel (10px inset) → header (y 24–88) → content area x 60 · y 96 · 1160 × 586. -->
   <main id="stage" data-layout="hub">
     <div id="frame" aria-hidden="true"></div>
 
-    <!-- body cards: the visual on the left, the answers on the right -->
-    <div id="vcard" aria-hidden="true"></div>
-    <!-- Stage 2: the registration office (nine illustrations), placed inside the visual card -->
+    <!-- G1: question card (left) and board card (right) · G4: one teaching card -->
+    <section id="qcard" aria-label="Question"></section>
+    <section id="bcard" aria-label="What you read and hear"></section>
+    <section id="tcard" aria-label="Learning screen"></section>
+
+    <!-- Stage 2: the registration office (nine illustrations), placed in the board card or the opening picture -->
     <div id="office" hidden></div>
-    <!-- per-screen visuals: opening scene, teaching card, pictures, sentence cards -->
-    <div id="view"></div>
-    <!-- who is speaking, under the picture -->
+    <!-- Stage 2: who is speaking, under the office picture -->
     <div id="say" hidden></div>
     <!-- Stage 2: Ananya's copy of the form, filled in step by step -->
     <aside id="pip" hidden aria-label="Ananya's registration form">
@@ -29,29 +30,34 @@
         <svg viewBox="0 0 200 46" aria-hidden="true"><path id="pip-sign" pathLength="100" d="M6 32C18 2 32 2 28 24S40 42 50 18S62 6 66 26S82 36 94 16S108 10 112 26S142 36 192 12"/></svg>
       </div>
     </aside>
-    <section id="acard" aria-label="Your answer"></section>
 
-    <!-- top: the question / what to do -->
-    <div id="instr" role="heading" aria-level="2"></div>
-    <!-- bottom: right / not quite / here it is -->
-    <div id="fb" role="status" aria-live="polite"></div>
+    <!-- opening scenes (F2) and the swipe stack (G2) -->
+    <div id="view"></div>
 
     <header id="topbar">
       <button id="btn-back" class="round" type="button" aria-label="Back to the stages"></button>
       <div id="dots" aria-hidden="true"></div>
+      <span id="stage-ic" aria-hidden="true"></span>
       <h1 id="title"></h1>
-      <span class="grow"></span>
-      <button id="btn-hint" type="button" hidden><img src="assets/swiftee/thinking.webp" alt="">Hint</button>
-      <button id="btn-pause" class="round" type="button" aria-label="Pause"></button>
-      <button id="btn-replay" class="round" type="button" aria-label="Listen again"></button>
-      <svg id="timer" viewBox="0 0 64 38" hidden aria-hidden="true"><path class="tr" d="M6 32A26 26 0 0 1 58 32"/><path class="tp" d="M6 32A26 26 0 0 1 58 32"/></svg>
+      <div class="rgroup">
+        <button id="btn-hint" type="button" hidden><img src="assets/swiftee/thinking.webp" alt="">Hint</button>
+        <button id="btn-pause" class="round" type="button" aria-label="Pause"></button>
+        <button id="btn-replay" class="round" type="button" aria-label="Listen again"></button>
+        <div id="timer" hidden aria-label="Time left">
+          <svg viewBox="0 0 76 42" aria-hidden="true"><path class="tr" d="M6 38A32 32 0 0 1 70 38"/><path class="tp" d="M6 38A32 32 0 0 1 70 38"/></svg>
+          <b id="timer-txt">2:00</b>
+        </div>
+      </div>
     </header>
+
+    <!-- feedback toast: top centre, over the header -->
+    <div id="toast" role="status" aria-live="polite" hidden></div>
 
     <!-- stages screen (roadmap) -->
     <section id="hub" aria-label="Stages"></section>
 
-    <!-- review only (?review): jump to any screen -->
-    <button id="btn-jump" class="round" type="button" hidden aria-label="Jump to a screen"></button>
+    <!-- jump to any screen -->
+    <button id="btn-jump" class="round" type="button" aria-label="Jump to a screen"></button>
     <nav id="jump" hidden aria-label="Jump to a screen"></nav>
 
     <div id="modal" hidden role="dialog" aria-modal="true"></div>
@@ -60,8 +66,8 @@
   <script src="vendor/gsap.min.js"></script>
   <script src="vendor/Draggable.min.js"></script>
   <script src="vendor/confetti.min.js"></script>
-  <script src="js/art.js?v=6"></script>
-  <script src="js/office-lips.js?v=6"></script>
-  <script src="js/app.js?v=6"></script>
+  <script src="js/art.js?v=7"></script>
+  <script src="js/office-lips.js?v=7"></script>
+  <script src="js/app.js?v=7"></script>
 </body>
 </html>

@@ -22,7 +22,8 @@ window.ART = (() => {
     back: ic(`<path d="M14.5 5.5L8 12l6.5 6.5" ${S} stroke-width="2.8"/>`),
     pause: ic(`<rect x="6.5" y="5" width="3.6" height="14" rx="1.4" fill="currentColor"/><rect x="13.9" y="5" width="3.6" height="14" rx="1.4" fill="currentColor"/>`),
     bulb: ic(`<path d="M9 17.5h6M10 20.5h4M12 3.5a6 6 0 0 0-3.6 10.8c.7.6 1.1 1.4 1.1 2.2h5c0-.8.4-1.6 1.1-2.2A6 6 0 0 0 12 3.5z" ${S} stroke-width="2"/>`),
-    menu: ic(`<path d="M4.5 7h15M4.5 12h15M4.5 17h15" ${S} stroke-width="2.4"/>`)
+    menu: ic(`<path d="M4.5 7h15M4.5 12h15M4.5 17h15" ${S} stroke-width="2.4"/>`),
+    play: ic(`<path d="M8 5.2v13.6c0 .8.9 1.3 1.6.8l10-6.8a1 1 0 0 0 0-1.6l-10-6.8C8.9 3.9 8 4.4 8 5.2z" fill="currentColor"/>`)
   };
 
   /* ---------- Action cards ----------
