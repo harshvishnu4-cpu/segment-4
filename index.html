@@ -3,25 +3,53 @@
 <head>
   <meta charset="utf-8">
   <meta name="viewport" content="width=device-width, initial-scale=1">
+  <meta name="color-scheme" content="light">
   <title>Segment 4 · Instructions and Debrief</title>
-  <link rel="stylesheet" href="css/style.css?v=7">
+  <link rel="stylesheet" href="css/style.css?v=8">
 </head>
 <body>
-  <!-- Fixed 1280 × 720 stage (16:9), scaled to fit the window. Layout follows LAYOUT-FORMATS.md:
-       navy frame → panel (10px inset) → header (y 24–88) → content area x 60 · y 96 · 1160 × 586. -->
-  <main id="stage" data-layout="hub">
+  <!-- Fixed 1280 × 720 stage, scaled to fit the window. Layout follows the Segment 5 lesson (Reading Signs):
+       navy frame → panel (10px inset) → stage head (x 130 · y 23) → instruction panel (y 94) → content (x 130 · w 1020),
+       feedback bar along the bottom of the panel, round buttons in the bottom corners. -->
+  <main id="stage" data-layout="home">
     <div id="frame" aria-hidden="true"></div>
 
-    <!-- G1: question card (left) and board card (right) · G4: one teaching card -->
-    <section id="qcard" aria-label="Question"></section>
-    <section id="bcard" aria-label="What you read and hear"></section>
-    <section id="tcard" aria-label="Learning screen"></section>
+    <!-- Home: the stages on the left, the chosen stage on the right -->
+    <section id="home" aria-label="Stages of Segment 4">
+      <nav class="roadmap" aria-label="Stages">
+        <svg class="rm-line" aria-hidden="true"></svg>
+        <p class="crumb">Segment 4</p>
+        <h1 class="map-title">Instructions and Debrief</h1>
+        <ol class="rm-steps"></ol>
+        <img class="rm-sw" src="assets/swiftee/base.webp" alt="" aria-hidden="true">
+      </nav>
+      <section class="overview" aria-live="polite"></section>
+    </section>
+    <button id="btn-fs-home" class="ib fs" type="button" aria-label="Full screen"></button>
 
-    <!-- Stage 2: the registration office (nine illustrations), placed in the board card or the opening picture -->
+    <!-- One stage at a time -->
+    <header id="head">
+      <button id="btn-back" class="ib" type="button" aria-label="Back to the stages"></button>
+      <div id="dots" aria-hidden="true"></div>
+      <h2 id="title"></h2>
+      <div class="audio-btns">
+        <button id="btn-pause" class="ib" type="button" aria-label="Pause"></button>
+        <button id="btn-listen" class="ib" type="button" aria-label="Listen"></button>
+        <button id="btn-fs" class="ib fs" type="button" aria-label="Full screen"></button>
+      </div>
+      <div id="clock" hidden role="timer" aria-label="Time left">
+        <svg viewBox="0 0 76 42" aria-hidden="true"><path class="tr" d="M6 38A32 32 0 0 1 70 38" pathLength="1"/><path class="tp" d="M6 38A32 32 0 0 1 70 38" pathLength="1"/></svg>
+        <b id="clock-txt">2:00</b>
+      </div>
+    </header>
+    <div id="instr" hidden><p id="instr-text"></p></div>
+    <div id="body"></div>
+
+    <!-- Stage 2: the registration office (nine illustrations), placed into a container by app.js -->
     <div id="office" hidden></div>
-    <!-- Stage 2: who is speaking, under the office picture -->
+    <!-- Stage 2: who is speaking (moved into the screen's picture container) -->
     <div id="say" hidden></div>
-    <!-- Stage 2: Ananya's copy of the form, filled in step by step -->
+    <!-- Stage 2: Ananya's copy of the form, filled in step by step (moved into the answer container) -->
     <aside id="pip" hidden aria-label="Ananya's registration form">
       <div class="pip-title">Registration form</div>
       <div class="pip-row"><span>Name</span><b id="pip-name">Ananya</b></div>
@@ -31,43 +59,29 @@
       </div>
     </aside>
 
-    <!-- opening scenes (F2) and the swipe stack (G2) -->
-    <div id="view"></div>
+    <!-- feedback bar: along the bottom of the panel -->
+    <div id="fb" hidden role="status" aria-live="polite">
+      <button id="fb-sw" type="button" hidden aria-label="Get a hint"><img src="assets/swiftee/thinking.webp" alt=""></button>
+      <span id="fb-badge" aria-hidden="true"></span>
+      <p id="fb-msg"></p>
+    </div>
 
-    <header id="topbar">
-      <button id="btn-back" class="round" type="button" aria-label="Back to the stages"></button>
-      <div id="dots" aria-hidden="true"></div>
-      <span id="stage-ic" aria-hidden="true"></span>
-      <h1 id="title"></h1>
-      <div class="rgroup">
-        <button id="btn-hint" type="button" hidden><img src="assets/swiftee/thinking.webp" alt="">Hint</button>
-        <button id="btn-pause" class="round" type="button" aria-label="Pause"></button>
-        <button id="btn-replay" class="round" type="button" aria-label="Listen again"></button>
-        <div id="timer" hidden aria-label="Time left">
-          <svg viewBox="0 0 76 42" aria-hidden="true"><path class="tr" d="M6 38A32 32 0 0 1 70 38"/><path class="tp" d="M6 38A32 32 0 0 1 70 38"/></svg>
-          <b id="timer-txt">2:00</b>
-        </div>
-      </div>
-    </header>
-
-    <!-- feedback toast: top centre, over the header -->
-    <div id="toast" role="status" aria-live="polite" hidden></div>
-
-    <!-- stages screen (roadmap) -->
-    <section id="hub" aria-label="Stages"></section>
-
-    <!-- jump to any screen -->
-    <button id="btn-jump" class="round" type="button" aria-label="Jump to a screen"></button>
-    <nav id="jump" hidden aria-label="Jump to a screen"></nav>
+    <!-- bottom corners: sound on / off and the jump menu (left), previous / next part (right) -->
+    <button id="btn-mute" class="fab" type="button" aria-pressed="false" aria-label="Sound on · tap to turn it off"></button>
+    <label id="jump" class="fab" title="Jump to a part"><span class="sr-only">Jump to a part of the segment</span><select id="jump-select"></select></label>
+    <div id="partnav" aria-label="Move between the parts of the stage">
+      <button id="btn-prev" class="fab" type="button" aria-label="Back"></button>
+      <button id="btn-next" class="fab" type="button" aria-label="Next"></button>
+    </div>
 
     <div id="modal" hidden role="dialog" aria-modal="true"></div>
+    <div id="cover" hidden aria-hidden="true"><div class="cv-in"><p class="cv-k"></p><p class="cv-t"></p></div></div>
   </main>
 
   <script src="vendor/gsap.min.js"></script>
   <script src="vendor/Draggable.min.js"></script>
-  <script src="vendor/confetti.min.js"></script>
-  <script src="js/art.js?v=7"></script>
-  <script src="js/office-lips.js?v=7"></script>
-  <script src="js/app.js?v=7"></script>
+  <script src="js/art.js?v=8"></script>
+  <script src="js/office-lips.js?v=8"></script>
+  <script src="js/app.js?v=8"></script>
 </body>
 </html>

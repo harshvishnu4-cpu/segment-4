@@ -11,18 +11,21 @@ window.ART = (() => {
   const ic = body => `<svg viewBox="0 0 24 24" aria-hidden="true">${body}</svg>`;
   const S = 'fill="none" stroke="currentColor" stroke-linecap="round" stroke-linejoin="round"';
   const icon = {
-    speaker: ic(`<path d="M4 9v6h4l5 4V5L8 9z" fill="currentColor"/><path d="M16 8.5a5 5 0 0 1 0 7M18.6 6a8.6 8.6 0 0 1 0 12" ${S} stroke-width="2"/>`),
-    mute: ic(`<path d="M4 9v6h4l5 4V5L8 9z" fill="currentColor"/><path d="M16.5 9.5l5 5m0-5l-5 5" ${S} stroke-width="2"/>`),
-    replay: ic(`<path d="M5.5 13a6.5 6.5 0 1 0 2-5.6" ${S} stroke-width="2.4"/><path d="M4.5 4.5v4.6h4.6" ${S} stroke-width="2.4"/>`),
+    speaker: ic(`<path d="M4 9.5h3.5L12 5.5v13l-4.5-4H4z" ${S} stroke-width="2"/><path d="M15.5 9a4 4 0 0 1 0 6M18 6.5a7.5 7.5 0 0 1 0 11" ${S} stroke-width="2"/>`),
+    mute: ic(`<path d="M4 9.5h3.5L12 5.5v13l-4.5-4H4z" ${S} stroke-width="2"/><path d="M16 9.5l5 5M21 9.5l-5 5" ${S} stroke-width="2"/>`),
+    replay: ic(`<path d="M4 12a8 8 0 1 0 2.4-5.7" ${S} stroke-width="2.2"/><path d="M4 4v4.5h4.5" ${S} stroke-width="2.2"/>`),
     check: ic(`<path d="M5 12.5l4.5 4.5L19 7.5" ${S} stroke-width="3.2"/>`),
     info: ic(`<circle cx="12" cy="12" r="9.5" ${S} stroke-width="2"/><path d="M12 11v6" ${S} stroke-width="2.6"/><circle cx="12" cy="7.4" r="1.5" fill="currentColor"/>`),
     act: ic(`<circle cx="12" cy="12" r="9.5" ${S} stroke-width="2"/><path d="M7.5 12h8M12.5 8.5L16 12l-3.5 3.5" ${S} stroke-width="2.4"/>`),
     arrow: ic(`<path d="M4 12h15M13 6l6 6-6 6" ${S} stroke-width="2.6"/>`),
-    full: ic(`<path d="M4 9V4h5M15 4h5v5M20 15v5h-5M9 20H4v-5" ${S} stroke-width="2.4"/>`),
-    back: ic(`<path d="M14.5 5.5L8 12l6.5 6.5" ${S} stroke-width="2.8"/>`),
+    full: ic(`<path d="M4 9V4h5M20 9V4h-5M4 15v5h5M20 15v5h-5" ${S} stroke-width="2.2"/>`),
+    fullExit: ic(`<path d="M9 4v5H4M15 4v5h5M9 20v-5H4M15 20v-5h5" ${S} stroke-width="2.2"/>`),
+    back: ic(`<path d="M15 5l-7 7 7 7" ${S} stroke-width="2.4"/>`),
+    fwd: ic(`<path d="M9 5l7 7-7 7" ${S} stroke-width="2.4"/>`),
+    hourglass: ic(`<path d="M7 3.5h10M7 20.5h10M8 3.5c0 4.2 2 6 4 8.5-2 2.5-4 4.3-4 8.5M16 3.5c0 4.2-2 6-4 8.5 2 2.5 4 4.3 4 8.5" ${S} stroke-width="2"/><path d="M9.6 18.6c.6-1.6 1.4-2.4 2.4-3.3 1 .9 1.8 1.7 2.4 3.3z" fill="currentColor"/>`),
     pause: ic(`<rect x="6.5" y="5" width="3.6" height="14" rx="1.4" fill="currentColor"/><rect x="13.9" y="5" width="3.6" height="14" rx="1.4" fill="currentColor"/>`),
     bulb: ic(`<path d="M9 17.5h6M10 20.5h4M12 3.5a6 6 0 0 0-3.6 10.8c.7.6 1.1 1.4 1.1 2.2h5c0-.8.4-1.6 1.1-2.2A6 6 0 0 0 12 3.5z" ${S} stroke-width="2"/>`),
-    menu: ic(`<path d="M4.5 7h15M4.5 12h15M4.5 17h15" ${S} stroke-width="2.4"/>`),
+    menu: ic(`<path d="M8 6h12M8 12h12M8 18h12" ${S} stroke-width="2.2"/><circle cx="3.6" cy="6" r="1.2" fill="currentColor"/><circle cx="3.6" cy="12" r="1.2" fill="currentColor"/><circle cx="3.6" cy="18" r="1.2" fill="currentColor"/>`),
     play: ic(`<path d="M8 5.2v13.6c0 .8.9 1.3 1.6.8l10-6.8a1 1 0 0 0 0-1.6l-10-6.8C8.9 3.9 8 4.4 8 5.2z" fill="currentColor"/>`)
   };
 

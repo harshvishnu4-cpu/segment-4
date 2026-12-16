@@ -1,15 +1,19 @@
 /* Segment 4 — Instructions and Debrief
    Screen controller, voice, feedback, reusable activities and the 17 storyboard screens.
-   Layout follows LAYOUT-FORMATS.md (the Segment 6 layout spec) at its 1280 × 720 design size:
-   - F1 stages screen (roadmap) → F2 opening scene per stage (picture, caption that follows the voice, a button);
-   - G1 two cards: the question card on the left (question, answers, picture), the board card on the right (what the
-     learner hears or reads: the speaker's words, or the office scene);
-   - G2 centre stack: the swipe cards of Screen 03 (instruction or information?);
-   - G4 one teaching card: the learning screens (02, 09, 17), which carry no marks and end with a button;
-   - feedback is a toast at the top centre over the header, with "Next question" once the answer is right or shown.
-   Help on a wrong try: 1st = why it's wrong · then a hint glows · then the answer. Two tries for "pick one answer",
-   for putting actions in order and per swipe card; three for "tap the word" (a wrong word greys out).
-   Animation: GSAP (+ Draggable for drag-and-drop) and canvas-confetti.
+   Layout, type and motion follow the Segment 5 lesson (Reading Signs) at its 1280 × 720 design size:
+   - Home: the two stages on a roadmap (left) and the chosen stage (right); Start opens it.
+   - Opening a stage: navy grows from where you tapped, the stage name shows, then it lifts away.
+   - The opening of each stage: the narrator stands on the left, the picture is on the right with her words under it;
+     when she has finished she steps away, the picture grows, and the stage moves on by itself.
+   - Every other screen: the instruction panel at the top, then containers: left = what the learner looks at,
+     right = where they answer (A / B / C options, word tiles, cards to put in order).
+   - Feedback is a bar along the bottom of the panel. No Next button: a right answer (or a shown answer) moves on by
+     itself once it has been heard. Help on a wrong try: 1st = why it's wrong and a hint glows (Swiftee then sits in
+     the bar: tap him to hear the hint again) · next wrong = the answer is shown. Two tries for "pick one answer",
+     ordering and each sorting card; three for "tap the word".
+   - Pause turns into "Try this again" once a screen is answered. Bottom corners: sound on / off and the jump menu
+     (left), previous / next part (right).
+   Animation: GSAP (+ Draggable for drag-and-drop) and the Web Animations API for the stage cover and the rise-in.
 
    QA helpers (query string):  ?screen=12  start at a storyboard screen when Start is pressed
                                ?t=20       round timer in seconds (default 120)
@@ -24,33 +28,43 @@
   const Q = new URLSearchParams(location.search);
   const FAST = Q.has('fast');
   const ROUND_SECONDS = +Q.get('t') || 120;
+  const REDUCED = matchMedia('(prefers-reduced-motion: reduce)').matches;
   const I = ART.icon;
+  const sleep = ms => new Promise(r => setTimeout(r, FAST ? ms / 10 : ms));
 
   // *word* marks an action word, _word_ marks a signal word ("then", "please")
   const fmt = t => t.replace(/\*(.+?)\*/g, '<b class="hl a">$1</b>').replace(/_(.+?)_/g, '<b class="hl m">$1</b>');
   const plain = t => t.replace(/[*_]/g, '');
   const norm = t => plain(t).replace(/\s+/g, ' ').trim().toLowerCase();
 
-  const stage = $('#stage'), view = $('#view'), qcard = $('#qcard'), bcard = $('#bcard'), tcard = $('#tcard');
-  const sayEl = $('#say'), pip = $('#pip'), officeEl = $('#office'), toastEl = $('#toast');
-  const dotsEl = $('#dots'), titleEl = $('#title'), stageIc = $('#stage-ic'), timerEl = $('#timer'), timerTxt = $('#timer-txt');
-  const hintBtn = $('#btn-hint'), pauseBtn = $('#btn-pause'), modal = $('#modal'), hub = $('#hub');
+  const stage = $('#stage'), body = $('#body'), hub = $('#home');
+  const instrEl = $('#instr'), instrText = $('#instr-text');
+  const sayEl = $('#say'), pip = $('#pip'), officeEl = $('#office');
+  const fbEl = $('#fb'), fbMsg = $('#fb-msg'), fbBadge = $('#fb-badge'), fbSw = $('#fb-sw');
+  const dotsEl = $('#dots'), titleEl = $('#title'), clockEl = $('#clock'), clockTxt = $('#clock-txt');
+  const pauseBtn = $('#btn-pause'), listenBtn = $('#btn-listen'), muteBtn = $('#btn-mute'), modal = $('#modal');
+  const prevBtn = $('#btn-prev'), nextBtn = $('#btn-next'), jumpSel = $('#jump-select');
 
   /* ---------- stage scaling (1280 × 720 design size) ---------- */
   const W = 1280, H = 720;
-  const fit = () => gsap.set(stage, { xPercent: -50, yPercent: -50, scale: Math.min(innerWidth / W, innerHeight / H) });
+  let scale = 1;
+  const fit = () => { scale = Math.min(innerWidth / W, innerHeight / H); gsap.set(stage, { xPercent: -50, yPercent: -50, scale }); };
   addEventListener('resize', fit);
   fit();
   if (FAST) gsap.globalTimeline.timeScale(10);
-  // an element's box in stage pixels
-  const boxOf = el => { const s = stage.getBoundingClientRect(), r = el.getBoundingClientRect(), k = s.width / W; return { x: (r.left - s.left) / k, y: (r.top - s.top) / k, w: r.width / k, h: r.height / k }; };
+  // an element's layout box in stage pixels (ignores transforms, so it is right while a container rises in)
+  const posIn = (el, root) => { let x = 0, y = 0, n = el; while (n && n !== root) { x += n.offsetLeft; y += n.offsetTop; n = n.offsetParent; } return { x, y, w: el.offsetWidth, h: el.offsetHeight }; };
+  const posOf = el => posIn(el, stage);
+  // where the learner last tapped, in stage pixels (the stage cover grows from there)
+  let tapAt = { x: W / 2, y: H / 2 };
+  addEventListener('pointerdown', e => { const r = stage.getBoundingClientRect(); tapAt = { x: (e.clientX - r.left) / scale, y: (e.clientY - r.top) / scale }; }, true);
 
   /* ---------- stages ---------- */
   const STAGES = [
-    { name: 'Multi-Step Instructions', icon: '📝', color: '#3557C5', first: 0, last: 8, min: 12, pic: 'assets/generated/lobby.webp',
+    { name: 'Multi-Step Instructions', kind: 'Learn', icon: '📝', color: '#3557C5', first: 0, last: 8, time: '12 min',
       blurb: 'Spot an instruction, find the action words and follow the steps in order, in five everyday places.',
-      stats: [['6', 'activities'], ['2 min', 'for each round']] },
-    { name: 'Help Ananya Follow Instructions', icon: '🏢', color: '#1F8A5B', first: 9, last: 16, min: 7, pic: 'assets/office-arrival.webp',
+      stats: [['6', 'activities'], ['2 min', 'each round']] },
+    { name: 'Help Ananya Follow Instructions', kind: 'Practise', icon: '🏢', color: '#1F8A5B', first: 9, last: 16, time: '7 min',
       blurb: 'Help Ananya follow the officer’s instructions and finish her registration in Room 12.',
       stats: [['6', 'questions'], ['No', 'time limit']] }
   ];
@@ -79,6 +93,7 @@
     const pool = voices.filter(v => (g === 'm' ? MALE.test(v.name) && !/female/i.test(v.name) : FEMALE.test(v.name)));
     return (pool.length ? pool : voices).slice().sort((a, b) => rank(a) - rank(b))[0] || null;
   };
+  let muted = false; // sound off: the voice speaks silently (same pace, the words still light up) and there are no effects
 
   /* Narrator: the supplied picture in layers. The mouth follows the words being spoken and the eyes blink. */
   const narratorRig = (() => {
@@ -184,17 +199,18 @@
     };
   })();
 
-  /* Where a spoken line shows. In an opening scene every line is the caption under the picture. Inside a stage the
-     narrator is voice only (her words are already on screen); a character's line marks their row in the board card
-     (Stage 1) or fills the speech strip under the office (Stage 2). Returns the element to read along in. */
+  /* Where a spoken line shows. In the opening of a stage every line is the caption under the picture (one line at a
+     time). Inside a stage the narrator is voice only (her words are already on screen, and the panel holding them gets
+     a blue ring); a character's line marks their row (Stage 1) or fills the speech strip under the office (Stage 2).
+     Returns the element to read along in. */
   const showLine = (who, text, el) => {
-    const cap = $('.op-cap', view);
+    const cap = $('.intro-say', body);
     if (cap) {
       cap.innerHTML = `${who !== 'narrator' ? `<b>${SPEAKERS[who].label}:</b> ` : ''}<span class="cap-txt">${fmt(text)}</span>`;
       return $('.cap-txt', cap);
     }
     if (who === 'narrator') return el || null;
-    const row = $$('.row', bcard).find(r => norm($('.rtxt', r).textContent) === norm(text));
+    const row = $$('.row', body).find(r => norm($('.rtxt', r).textContent) === norm(text));
     if (row) { row.classList.add('speaking'); return $('.rtxt', row); }
     if (!sayEl.dataset.on) return null;
     const sp = SPEAKERS[who];
@@ -205,18 +221,21 @@
     return $('.txt', sayEl);
   };
 
-  // One line at a time: every say() joins a queue, so voices never overlap. All waits run on the GSAP clock so Pause stops them.
-  let gen = 0, chain = Promise.resolve(), pending = 0, stopCurrent = null;
+  // One line at a time: every say() joins a queue, so voices never overlap. All waits run on the GSAP clock so Pause
+  // stops them. While a stage cover is up, the queue waits (gate) and the voice starts once it has lifted.
+  let gen = 0, chain = Promise.resolve(), pending = 0, stopCurrent = null, gate = Promise.resolve();
   function utter(who, text, el) {
     return new Promise(res => {
       const sp = SPEAKERS[who], clean = plain(text), words = clean.split(/\s+/).length;
       let done = false, timer = null, timed = false, boundary = false;
       const dur = FAST ? .3 : .9 + words * .34;
+      const ring = el && instrEl.contains(el); // the narrator reads the instruction: its panel gets the blue ring
       const finish = () => {
         if (done) return;
         done = true;
         if (timer) timer.kill();
         talk(who, false); reader.stop();
+        if (ring) instrEl.classList.remove('focus');
         $$('.row.speaking').forEach(r => r.classList.remove('speaking'));
         stopCurrent = null;
         gsap.delayedCall(.2, res);
@@ -224,11 +243,12 @@
       const byClock = () => { timed = true; timer = gsap.delayedCall(dur, finish); reader.timed(dur * .9); };
       stopCurrent = () => { try { synth && synth.cancel(); } catch (e) { /* ignore */ } finish(); };
       reader.start(showLine(who, text, el), clean);
+      if (ring) instrEl.classList.add('focus');
       talk(who, true, clean);
       if (FAST || !synth || !voices.length) return byClock();
       const u = new SpeechSynthesisUtterance(clean), v = pickVoice(sp.g);
       if (v) { u.voice = v; u.lang = v.lang; }
-      u.pitch = sp.pitch; u.rate = sp.rate;
+      u.pitch = sp.pitch; u.rate = sp.rate; u.volume = muted ? 0 : 1;
       u.onend = finish;
       u.onboundary = e => {
         if (done || e.name === 'sentence') return;
@@ -245,7 +265,7 @@
   function say(who, text, el) {
     const g = gen;
     pending++;
-    const p = chain.then(() => (g === gen ? utter(who, text, el) : null)).then(() => { if (g === gen) pending--; });
+    const p = chain.then(() => gate).then(() => (g === gen ? utter(who, text, el) : null)).then(() => { if (g === gen) pending--; });
     chain = p;
     return p.then(() => (g === gen ? undefined : new Promise(() => {})));
   }
@@ -253,7 +273,7 @@
 
   let actx;
   function sfx(kind) {
-    if (FAST) return;
+    if (FAST || muted) return;
     try {
       actx = actx || new (window.AudioContext || window.webkitAudioContext)();
       const tone = (f, at, dur, type = 'sine', vol = .1) => {
@@ -275,105 +295,185 @@
     } catch (e) { /* audio not available */ }
   }
 
-  /* ---------- header ---------- */
-  $('#btn-back').innerHTML = I.back; pauseBtn.innerHTML = I.pause; $('#btn-replay').innerHTML = I.speaker; $('#btn-jump').innerHTML = I.menu;
-  let replayFn = null, hintText = null, ctxNow = null;
-  $('#btn-replay').addEventListener('click', () => { if (replayFn && !pending) { sfx('tap'); replayFn(); } });
+  /* ---------- stage head ---------- */
+  $('#btn-back').innerHTML = I.back; listenBtn.innerHTML = I.speaker;
+  $('#jump').insertAdjacentHTML('afterbegin', I.menu);
+  prevBtn.innerHTML = I.back; nextBtn.innerHTML = I.fwd;
+  let replayFn = null, hintText = null, hintAct = null, ctxNow = null, replayMode = false;
+  // Pause ⇄ Replay: while a screen is open the button pauses; once it is answered it starts the screen again
+  const setReplay = on => {
+    replayMode = on;
+    pauseBtn.innerHTML = on ? I.replay : I.pause;
+    pauseBtn.classList.toggle('is-replay', on);
+    pauseBtn.setAttribute('aria-label', on ? 'Try this again' : 'Pause');
+    pauseBtn.title = on ? 'Try this again' : 'Pause';
+  };
+  setReplay(false);
+  listenBtn.addEventListener('click', () => { if (replayFn && !pending) { sfx('tap'); replayFn(); } });
   $('#btn-back').addEventListener('click', () => { sfx('tap'); toHub(); });
-  pauseBtn.addEventListener('click', pause);
-  hintBtn.addEventListener('click', () => { if (hintText && ctxNow && !pending) { sfx('tap'); ctxNow.fb('info', hintText); } });
-  const setHint = t => { hintText = t; hintBtn.hidden = !t; if (!toastEl.hidden) sizeToast(); };
+  pauseBtn.addEventListener('click', () => { if (replayMode) { sfx('swish'); go(cur); } else pause(); });
+  fbSw.addEventListener('click', () => { if (hintText && ctxNow) { sfx('tap'); if (hintAct) hintAct(); if (pending) hush(); ctxNow.fb('info', hintText); } });
+  const setHint = (t, act = null) => { hintText = t; hintAct = act; if (!fbEl.hidden) syncSw(); };
   const setHeader = i => {
     const S = STAGES[stageOf(i)];
-    titleEl.textContent = S.name; stageIc.textContent = S.icon;
-    dotsEl.innerHTML = Array.from({ length: S.last - S.first + 1 }, (_, k) => {
-      const j = S.first + k;
-      return `<span class="dot${j < i ? ' done' : j === i ? ' now' : ''}"></span>`;
+    titleEl.textContent = S.name;
+    // one dot for each part of the stage after its opening; none on the opening itself
+    dotsEl.innerHTML = i === S.first ? '' : Array.from({ length: S.last - S.first }, (_, k) => {
+      const j = S.first + 1 + k;
+      return `<span class="dot${j < i ? ' ok' : j === i ? ' cur' : ''}"></span>`;
     }).join('');
   };
 
-  /* ---------- feedback toast (top centre, over the header) ---------- */
-  const TOAST = { good: ['proud', 'check', 'That’s it!'], fix: ['thinking', 'bulb', 'Not quite.'], show: ['base', 'bulb', 'Here it is.'], info: ['listening', 'speaker', ''] };
-  // centred on the screen and as wide as the gap between the progress dots and the Hint / Pause button allows (14 px clear each side)
-  function sizeToast() {
-    const dl = 60 + dotsEl.offsetLeft, first = !hintBtn.hidden ? hintBtn : pauseBtn, rl = 60 + first.offsetLeft; // offsets are from the header row
-    const w = Math.max(280, Math.min(760, 2 * Math.min(640 - dl - 14, rl - 14 - 640)));
-    toastEl.style.width = `${w}px`; toastEl.style.left = `${640 - w / 2}px`;
-  }
-  function showToast(kind, text, next) {
-    const [sw, ic, label] = TOAST[kind];
-    toastEl.dataset.kind = kind;
-    toastEl.innerHTML = `<span class="t-sw"><img src="assets/swiftee/${sw}.webp" alt=""><i class="t-badge">${I[ic]}</i></span>
-      <p class="t-msg">${label ? `<b>${label}</b> ` : ''}${fmt(text)}</p>${next ? `<button type="button" class="btn primary t-next">${next}</button>` : ''}`;
-    toastEl.hidden = false;
-    stage.classList.add('toasting');
-    sizeToast();
-    gsap.fromTo(toastEl, { y: -14, opacity: 0 }, { y: 0, opacity: 1, duration: .3, ease: 'power2.out' });
-  }
-  const hideToast = () => { toastEl.hidden = true; toastEl.innerHTML = ''; stage.classList.remove('toasting'); };
-  const spoken = (kind, text) => `${TOAST[kind][2]} ${plain(text)}`.trim();
+  /* ---------- instruction panel ---------- */
+  const setInstr = text => {
+    stage.classList.toggle('no-instr', !text);
+    if (!text) { instrEl.hidden = true; instrText.innerHTML = ''; return; }
+    instrText.innerHTML = fmt(text);
+    instrEl.hidden = false;
+    instrEl.classList.remove('in', 'focus'); void instrEl.offsetWidth; instrEl.classList.add('in');
+  };
 
-  /* ---------- timer: a half ring that empties as time passes; amber in the last 30 s ---------- */
-  const ARC = 100.53; // length of the half ring (radius 32)
+  /* ---------- feedback bar (along the bottom of the panel) ---------- */
+  const FB = { good: ['check', 'That’s right!'], fix: ['bulb', 'Not quite.'], show: ['bulb', 'Here it is.'], info: ['speaker', ''] };
+  const syncSw = () => { const on = !!hintText && (fbEl.classList.contains('fix') || fbEl.classList.contains('info')); fbSw.hidden = !on; fbEl.classList.toggle('sw-on', on); };
+  function showFb(kind, text) {
+    const [ic, title] = FB[kind];
+    fbEl.className = kind;
+    fbBadge.innerHTML = I[ic];
+    fbMsg.innerHTML = `${title ? `<b class="fb-title">${title}</b> ` : ''}<span class="fb-text">${fmt(text)}</span>`;
+    fbEl.hidden = false;
+    syncSw();
+    fbEl.classList.remove('pop'); void fbEl.offsetWidth; fbEl.classList.add('pop');
+    stage.style.setProperty('--fbLift', `${H - fbEl.offsetTop}px`);
+    stage.classList.add('fb-on');
+  }
+  const hideFb = () => { fbEl.hidden = true; fbMsg.innerHTML = ''; stage.classList.remove('fb-on'); };
+  const spoken = (kind, text) => `${FB[kind][1]} ${plain(text)}`.trim();
+
+  /* ---------- timer: a half ring that fills as the time is used; amber in the last 30 s ---------- */
   let timerTween = null;
-  const killTimer = () => { if (timerTween) timerTween.kill(); timerTween = null; timerEl.hidden = true; timerEl.classList.remove('warn', 'zero'); };
+  const killTimer = () => { if (timerTween) timerTween.kill(); timerTween = null; clockEl.hidden = true; clockEl.classList.remove('warn', 'over', 'paused'); };
   const clock = s => `${Math.floor(s / 60)}:${String(Math.floor(s % 60)).padStart(2, '0')}`;
   function startTimer(c, secs = ROUND_SECONDS) {
     killTimer();
-    const bar = $('.tp', timerEl), st = { p: 0 };
-    timerEl.hidden = false; bar.style.strokeDashoffset = 0; timerTxt.textContent = clock(secs);
-    if (!toastEl.hidden) sizeToast();
+    const tp = $('.tp', clockEl), st = { p: 0 };
+    clockEl.hidden = false; tp.style.strokeDashoffset = 1; tp.style.opacity = 0; clockTxt.textContent = clock(secs);
     timerTween = gsap.to(st, {
       p: 1, duration: FAST ? secs * 10 : secs, ease: 'none',
-      onUpdate: () => { const left = secs * (1 - st.p); bar.style.strokeDashoffset = ARC * st.p; timerTxt.textContent = clock(Math.ceil(left)); timerEl.classList.toggle('warn', left <= 30); },
-      onComplete: () => { // time is up: this screen starts again
-        timerEl.classList.add('zero');
-        stage.classList.add('lapsed');
-        hush(); sfx('no');
-        openModal({ pic: 'assets/swiftee/thinking.webp', title: 'Time is up', text: 'Let’s try this one again.', actions: [['Try again', () => c.restart()]] });
-        c.say('narrator', 'Time is up. Let’s try this one again.');
+      onUpdate: () => { const left = secs * (1 - st.p); tp.style.strokeDashoffset = 1 - st.p; tp.style.opacity = st.p > .001 ? 1 : 0; clockTxt.textContent = clock(Math.ceil(left)); clockEl.classList.toggle('warn', left > 0 && left <= 30); },
+      onComplete: () => { // time is up: a gentle note; nothing is lost and the learner finishes the screen
+        clockEl.classList.add('over');
+        hideFb(); sfx('no');
+        openModal({ icon: 'hourglass', title: 'Time is up', text: 'Nothing is lost. Take your time and finish this one.', actions: [['Keep going', () => {}]] });
+        c.say('narrator', 'Time is up. Take your time and finish this one.');
       }
     });
   }
 
   /* ---------- pop-ups and pause ---------- */
-  function openModal({ pic, title, text, actions = [] }) {
-    modal.innerHTML = `<div class="m-card">${pic ? `<img class="m-pic" src="${pic}" alt="">` : ''}<h2>${title}</h2>${text ? `<p>${text}</p>` : ''}<div class="m-actions"></div></div>`;
+  function openModal({ icon, sw, title, text, actions = [] }) {
+    const art = sw ? `<img class="msw" src="assets/swiftee/${sw}.webp" alt="">` : icon ? `<span class="mi">${I[icon]}</span>` : '';
+    modal.innerHTML = `<div class="m-card">${art ? `<div class="m-art">${art}</div>` : ''}<h3>${title}</h3>${text ? `<p>${text}</p>` : ''}<div class="m-btns"></div></div>`;
     actions.forEach(([label, fn, kind = 'primary']) => {
       const b = html(`<button type="button" class="btn ${kind}">${label}</button>`);
       b.addEventListener('click', () => { sfx('tap'); closeModal(); fn(); }, { once: true });
-      $('.m-actions', modal).append(b);
+      $('.m-btns', modal).append(b);
     });
     modal.hidden = false;
-    const first = $('.m-actions button', modal);
-    if (first) first.focus({ preventScroll: true });
+    const last = $('.m-btns button:last-child', modal);
+    if (last) last.focus({ preventScroll: true });
   }
   const closeModal = () => { modal.hidden = true; modal.innerHTML = ''; };
   let paused = false;
   function pause() { // stops the timer, the voice and every animation
-    if (paused || stage.dataset.layout === 'hub') return;
+    if (paused || stage.dataset.layout === 'home') return;
     paused = true; sfx('tap');
     gsap.globalTimeline.pause();
+    clockEl.classList.add('paused');
     try { synth && synth.pause(); } catch (e) { /* ignore */ }
     narratorRig.talk(false); OfficeLips.stop();
-    openModal({ pic: 'assets/swiftee/listening.webp', title: 'Paused', text: 'Take a break. Your place is kept.',
-      actions: [['Resume', resume], ['Back to the stages', () => { resume(); toHub(); }, 'ghost']] });
+    openModal({ icon: 'pause', title: 'Paused', text: 'Take a break. The timer is stopped.',
+      actions: [['Back to the stages', () => { resume(); toHub(); }, 'ghost'], ['Resume', resume]] });
   }
   function resume() {
     if (!paused) return;
     paused = false;
+    clockEl.classList.remove('paused');
     gsap.globalTimeline.resume();
     try { synth && synth.resume(); } catch (e) { /* ignore */ }
+  }
+  addEventListener('keydown', e => { if ((e.key === 'p' || e.key === 'P') && modal.hidden && !replayMode && stage.dataset.layout === 'stage') pause(); });
+
+  /* ---------- sound on / off · full screen ---------- */
+  const syncMute = () => {
+    muteBtn.innerHTML = muted ? I.mute : I.speaker;
+    muteBtn.classList.toggle('off', muted);
+    muteBtn.setAttribute('aria-pressed', String(muted));
+    muteBtn.setAttribute('aria-label', muted ? 'Sound off · tap to turn it on' : 'Sound on · tap to turn it off');
+    muteBtn.title = muteBtn.getAttribute('aria-label');
+  };
+  muteBtn.addEventListener('click', () => {
+    muted = !muted; syncMute(); sfx('tap');
+    if (muted && synth && synth.speaking) { try { synth.cancel(); } catch (e) { /* ignore */ } } // the line carries on silently, on the clock
+  });
+  syncMute();
+  {
+    const root = document.documentElement, fsOn = () => !!document.fullscreenElement;
+    const can = !!root.requestFullscreen && document.fullscreenEnabled;
+    const sync = () => $$('.fs').forEach(b => { b.innerHTML = fsOn() ? I.fullExit : I.full; b.setAttribute('aria-label', fsOn() ? 'Exit full screen' : 'Full screen'); b.title = b.getAttribute('aria-label'); });
+    $$('.fs').forEach(b => {
+      if (!can) { b.hidden = true; return; }
+      b.addEventListener('click', () => { sfx('tap'); if (fsOn()) document.exitFullscreen(); else root.requestFullscreen().catch(() => {}); });
+    });
+    document.addEventListener('fullscreenchange', sync); sync();
+  }
+
+  /* ---------- motion ---------- */
+  // every new screen: its containers rise in one after another (Segment 5: fade, 96 % → 100 %, blur 4 px → 0)
+  const rise = els => {
+    if (REDUCED) return;
+    els.filter(e => e && e.isConnected).slice(0, 16).forEach((e, k) => e.animate(
+      [{ opacity: 0, transform: 'scale(.96)', filter: 'blur(4px)' }, { opacity: 1, transform: 'scale(1)', filter: 'blur(0)' }],
+      { duration: FAST ? 70 : 700, delay: FAST ? 0 : 80 + k * 70, easing: 'cubic-bezier(.28,.11,.32,1)', fill: 'backwards' }));
+  };
+  // fill the content area and rise its containers in
+  const fill = markup => { body.innerHTML = markup; rise($$(':scope > .box, :scope > .steps-box, :scope > .lay > .box', body)); };
+  // opening a stage (or going back home): navy grows in a circle from where you tapped, the name shows, then the navy
+  // lifts away upwards. swap() changes the screen underneath; the voice waits until the cover has gone.
+  let covering = false;
+  async function cover(label, title, swap) {
+    if (REDUCED || covering) { swap(); return; }
+    covering = true;
+    let open; gate = new Promise(r => { open = r; });
+    const el = $('#cover'), inner = $('.cv-in', el), { x, y } = tapAt;
+    $('.cv-k', el).textContent = label; $('.cv-t', el).textContent = title;
+    el.hidden = false; inner.style.opacity = 0;
+    const k = FAST ? .1 : 1, far = Math.ceil(Math.hypot(Math.max(x, W - x), Math.max(y, H - y))) + 24;
+    sfx('swish');
+    await el.animate([{ clipPath: `circle(24px at ${x}px ${y}px)` }, { clipPath: `circle(${far}px at ${x}px ${y}px)` }],
+      { duration: 550 * k, easing: 'cubic-bezier(.7,0,.84,0)', fill: 'forwards' }).finished.catch(() => {});
+    inner.style.opacity = '';
+    inner.animate([{ opacity: 0, transform: 'translateY(26px)' }, { opacity: 1, transform: 'none' }], { duration: 450 * k, easing: 'cubic-bezier(.2,.8,.2,1)', fill: 'forwards' });
+    try { swap(); } catch (e) { console.error(e); }
+    await sleep(1300);
+    inner.animate([{ opacity: 1 }, { opacity: 0, transform: 'translateY(-28px)' }], { duration: 300 * k, easing: 'ease-in', fill: 'forwards' });
+    await el.animate([{ clipPath: 'inset(0 0 0 0)' }, { clipPath: 'inset(0 0 100% 0)' }],
+      { duration: 650 * k, delay: 60 * k, easing: 'cubic-bezier(.7,0,.25,1)', fill: 'forwards' }).finished.catch(() => {});
+    el.hidden = true; el.getAnimations().forEach(a => a.cancel()); inner.getAnimations().forEach(a => a.cancel());
+    covering = false; open();
   }
 
   /* ---------- small helpers ---------- */
   const shake = els => new Promise(r => gsap.to(els, { keyframes: { x: [0, -7, 7, -4, 4, 0] }, duration: .42, ease: 'power1.inOut', onComplete: r }));
+  const wob = el => { el.classList.remove('wob'); void el.offsetWidth; el.classList.add('wob'); };
   const pop = el => gsap.fromTo(el, { scale: 1.08 }, { scale: 1, duration: .3, ease: 'back.out(2.5)' });
   const flash = (els, cls, secs) => { const list = (Array.isArray(els) ? els : [els]).filter(Boolean); list.forEach(e => { e.classList.remove(cls); void e.offsetWidth; e.classList.add(cls); }); gsap.delayedCall(secs, () => list.forEach(e => e.classList.remove(cls))); };
   const pulse = els => flash(els, 'pulse', 2.7); // hint: the key word pulses (1.3 s × 2)
   const glow = els => flash(els, 'glow', 3.7);   // answer shown: the right answer glows (1.2 s × 3)
   const onKey = (el, fn) => el.addEventListener('keydown', e => { if (e.target === el && (e.key === 'Enter' || e.key === ' ')) { e.preventDefault(); fn(); } });
   const preload = ids => ids.forEach(id => { const src = ART.cardSrc(id); if (src) new Image().src = src; });
+  // a blue highlight passes over each answer in turn, so the learner sees where to tap
+  const sweep = els => els.forEach((o, i) => { o.classList.remove('sweep'); void o.offsetWidth; o.style.setProperty('--d', `${.45 + i * .4}s`); o.classList.add('sweep'); });
   let loops = [], cleanups = [];
   const loop = (target, vars) => { loops.push(gsap.to(target, { repeat: -1, ...vars })); };
 
@@ -464,42 +564,35 @@
         glow(slots.map(s => $('.card', s)));
       }
     };
-    gsap.from(cards, { y: 20, opacity: 0, stagger: .08, duration: .4, ease: 'back.out(1.6)' });
+    gsap.from(cards, { y: 20, opacity: 0, stagger: .08, duration: .4, ease: 'back.out(1.6)', delay: .3 });
     return api;
   }
-  // the finished order, shown read-only
-  const orderDone = (host, cardData, order) => {
-    const seq = html(`<div class="seq n${cardData.length}"><div class="slots">${order.map((id, i) => { const [, label] = cardData.find(k => k[0] === id);
-      return `<div class="cell slot filled"><span class="num">${i + 1}</span><div class="card right" style="cursor:default"><div class="pic">${ART.card(id)}</div><div class="lbl">${label}</div><i class="tick">${I.check}</i></div></div>`; }).join('')}</div></div>`);
-    host.append(seq);
-  };
 
-  /* ---------- Type 2: pick one answer (2 tries, then the answer is shown) ----------
-     Resolves true when the answer had to be shown, false when the learner found it. */
+  /* ---------- tap one option (A / B / C): 2 tries, then the answer is shown ----------
+     A wrong option greys out, so it can't be tapped again. Options show plain words; once the answer is found the
+     right option shows its action words. Resolves true when the answer had to be shown, false when the learner found it. */
   function choice(c, host, { options, hint, whyWrong, onHint }) {
     return new Promise(resolve => {
-      const box = html(`<div class="opts">${options.map((o, i) => `<button type="button" class="opt"><span class="ltr">${'ABC'[i]}</span><span class="otxt">${fmt(o.text)}</span></button>`).join('')}</div>`);
+      const box = html(`<div class="opts">${options.map(o => `<button type="button" class="opt${plain(o.text).length > 44 ? ' small' : ''}"><span class="otxt">${plain(o.text)}</span></button>`).join('')}</div>`);
       host.append(box);
-      const els = $$('.opt', box), right = els[options.findIndex(o => o.correct)];
+      const els = $$('.opt', box), ri = options.findIndex(o => o.correct), right = els[ri];
       let busy = false, misses = 0;
-      // the options rise in one by one, then a blue sweep runs over them once
-      gsap.from(els, { y: 8, opacity: 0, stagger: .08, duration: .3, clearProps: 'all', onComplete: () => els.forEach((e, i) => gsap.delayedCall(i * .12, () => { e.classList.add('sweep'); gsap.delayedCall(.32, () => e.classList.remove('sweep')); })) });
+      sweep(els);
       const finish = shown => {
-        els.forEach(e => { if (e !== right) e.classList.add('off'); });
-        right.classList.add('right'); pop(right);
+        els.forEach(e => { e.disabled = true; if (e !== right && !e.classList.contains('wrong')) e.classList.add('dim'); });
+        right.classList.add(shown ? 'reveal' : 'right'); pop(right);
+        $('.otxt', right).innerHTML = fmt(options[ri].text);
         if (shown) glow(right);
         resolve(shown);
       };
-      els.forEach((el, i) => el.addEventListener('click', async () => {
-        if (busy || el.classList.contains('wrong')) return;
-        busy = true;
+      els.forEach((el, i) => el.addEventListener('click', () => {
+        if (busy || el.disabled) return;
         if (pending) hush(); // the learner acted: the narrator stops mid-line
-        hideToast();
-        if (options[i].correct) { sfx('ok'); return finish(false); }
-        el.classList.add('wrong'); sfx('no'); misses++;
-        await shake(el);
-        if (misses === 1) { setHint(hint); if (onHint) onHint(); busy = false; c.fb('fix', `${whyWrong(options[i])} ${hint}`); } // they can try again while it is read
-        else { sfx('reveal'); finish(true); }
+        hideFb();
+        if (options[i].correct) { busy = true; sfx('ok'); return finish(false); }
+        el.classList.add('wrong'); el.disabled = true; wob(el); sfx('no'); misses++;
+        if (misses === 1) { setHint(hint, onHint); if (onHint) onHint(); c.fb('fix', `${whyWrong(options[i])} ${hint}`); } // they can try again while it is read
+        else { busy = true; sfx('reveal'); finish(true); }
       }));
     });
   }
@@ -511,19 +604,19 @@
       host.append(box);
       const els = $$('.tile', box);
       let busy = false, misses = 0;
-      gsap.from(els, { y: 10, opacity: 0, stagger: .06, duration: .3, ease: 'back.out(1.6)', clearProps: 'all' });
+      sweep(els);
       const finish = shown => { els[correct].classList.add('right'); pop(els[correct]); if (shown) glow(els[correct]); els.forEach((e, i) => i !== correct && e.classList.add('out')); resolve(shown); };
       els.forEach((el, i) => el.addEventListener('click', async () => {
         if (busy) return;
         busy = true;
         if (pending) hush();
-        hideToast();
+        hideFb();
         if (i === correct) { sfx('ok'); return finish(false); }
         el.classList.add('wrong'); sfx('no'); misses++;
         await shake(el);
         el.classList.remove('wrong'); el.classList.add('out');
         if (misses === 1) { busy = false; c.fb('fix', `‘${words[i]}’ does not tell Ananya what to do.`); }
-        else if (misses === 2) { setHint(hint); if (onHint) onHint(); busy = false; c.fb('fix', hint); }
+        else if (misses === 2) { setHint(hint, onHint); if (onHint) onHint(); busy = false; c.fb('fix', hint); }
         else { sfx('reveal'); finish(true); }
       }));
     });
@@ -533,7 +626,7 @@
      Nine illustrations ("shots") of the same room, one for each moment of the story. Ananya's state carries from
      screen to screen: standing → seated → holding the form → writing → form in the tray → bag collected → leaving.
      #office is the full 1920 × 1080 scene; place() scales, moves and crops it into a box on the stage (the opening
-     picture, or the office slot in the board card). Shots are cross-faded and moved with a GSAP camera. Each has an
+     picture, or the picture container of a question). Shots are cross-faded and moved with a GSAP camera. Each has an
      overlay (.fx) in picture pixels (1672 × 941) for the mouth sprites or, where a pose has none, a speaking badge.
      What Ananya writes appears on #pip, her copy of the form. */
   const office = (() => {
@@ -575,12 +668,12 @@
     const inked = (key, on) => (key === 'sign' ? { strokeDashoffset: on ? 0 : 100 } : { clipPath: `inset(0% ${on ? 0 : 100}% 0% 0%)` });
     let ob = null, cur = 'arrive', loaded = null;
     // Offset from the form copy's resting place to a point in the picture (picture px, uncropped view).
-    const fromPip = (px, py) => ({
-      x: ob.x + px * K * ob.s - (pip.offsetLeft + pip.offsetWidth / 2),
-      y: ob.y + py * K * ob.s - (pip.offsetTop + pip.offsetHeight / 2)
-    });
+    const fromPip = (px, py) => {
+      const p = posOf(pip);
+      return { x: ob.x + px * K * ob.s - (p.x + p.w / 2), y: ob.y + py * K * ob.s - (p.y + p.h / 2) };
+    };
     const hold = s => gsap.to({}, { duration: s });
-    const formOn = on => { if (on) stage.dataset.form = 'on'; else delete stage.dataset.form; pip.hidden = !on; };
+    const formOn = on => { pip.hidden = !on; };
 
     return {
       get placed() { return !!ob; },
@@ -588,11 +681,13 @@
         loaded = loaded || Promise.all([OfficeLips.preload(), ...$$('img', root).map(img => { img.src = img.dataset.src; return img.decode ? img.decode().catch(() => {}) : null; })]);
         return loaded;
       },
-      // Fit the scene to a box: scaled to the box's width, cropped top and bottom (fy = where the crop sits), rounded corners.
+      // Fit the scene to a box: scaled to the box's width, cropped top and bottom (fy = where the crop sits), rounded
+      // corners (top: the top corners only, for a picture at the top of a container).
       place(box, dur = 0) {
         const s = box.w / 1920, cut = Math.max(0, 1080 - box.h / s), top = cut * (box.fy == null ? .5 : box.fy), bot = cut - top;
+        const r = ((box.r || 0) / s).toFixed(1), round = box.top ? `${r}px ${r}px 0px 0px` : `${r}px`;
         ob = { x: box.x, y: box.y - top * s, s };
-        const v = { x: box.x, y: box.y - top * s, scale: s, clipPath: `inset(${top.toFixed(1)}px 0px ${bot.toFixed(1)}px 0px round ${((box.r || 0) / s).toFixed(1)}px)` };
+        const v = { x: box.x, y: box.y - top * s, scale: s, clipPath: `inset(${top.toFixed(1)}px 0px ${bot.toFixed(1)}px 0px round ${round})` };
         return dur ? gsap.to(root, { ...v, duration: dur, ease: 'power2.inOut' }) : gsap.set(root, v);
       },
       show(id, view = 'full') { // jump straight to a frame
@@ -652,14 +747,14 @@
   /* ---------- screen controller ---------- */
   let cur = -1, runId = 0;
   const resetScreen = () => {
-    hush(); killTimer(); closeModal(); hideToast();
+    hush(); killTimer(); closeModal(); hideFb();
     loops.forEach(t => t.kill()); loops = [];
     cleanups.forEach(f => f()); cleanups = [];
     narratorRig.unmount();
-    stage.classList.remove('lapsed');
-    view.innerHTML = ''; qcard.innerHTML = ''; bcard.innerHTML = ''; tcard.innerHTML = '';
+    stage.append(sayEl, pip); // the speech strip and the form copy live in a screen's containers; keep them safe
+    body.innerHTML = '';
     sayEl.hidden = true; sayEl.innerHTML = ''; delete sayEl.dataset.on;
-    setHint(null); replayFn = null;
+    setHint(null); replayFn = null; setReplay(false);
   };
   function go(i) {
     const my = ++runId;
@@ -668,36 +763,42 @@
     cur = i;
     resetScreen();
     const s = SCREENS[i], alive = () => my === runId, never = new Promise(() => {});
-    stage.dataset.layout = s.layout;
+    stage.dataset.layout = 'stage';
     stage.dataset.screen = s.id;
     setHeader(i);
+    setInstr(null);
+    syncNav();
     officeEl.hidden = !s.office;
     if (!s.office) office.form(0);
-    gsap.fromTo([view, qcard, bcard, tcard], { opacity: 0 }, { opacity: 1, duration: .4 });
     const ctx = ctxNow = {
       say: (who, text, el) => (alive() ? say(who, text, el) : never),
-      ask: el => (alive() ? say('narrator', el.textContent, el) : never), // the narrator reads the question; the words light up as she reads
-      fb: (kind, text) => { if (!alive()) return never; showToast(kind, text); return say('narrator', spoken(kind, text)); },
-      // a toast with "Next question": resolves when the learner taps it
-      done: (kind, text, label = 'Next question') => {
+      ask: (el = instrText) => (alive() ? say('narrator', el.textContent, el) : never), // the narrator reads the instruction; the words light up as she reads
+      fb: (kind, text) => { if (!alive()) return never; showFb(kind, text); return say('narrator', spoken(kind, text), fbMsg); },
+      // the answer is found (or shown): the bar says why, then the screen moves on by itself once it has been heard
+      done: (kind, text) => {
         if (!alive()) return never;
-        showToast(kind, text, label);
-        say('narrator', spoken(kind, text));
-        const b = $('.t-next', toastEl);
-        b.focus({ preventScroll: true });
-        return new Promise(r => b.addEventListener('click', () => { sfx('tap'); hush(); hideToast(); if (alive()) r(); }, { once: true }));
+        showFb(kind, text); setReplay(true);
+        return say('narrator', spoken(kind, text), fbMsg).then(() => ctx.wait(kind === 'good' ? .7 : 1.4)).then(() => { if (alive()) hideFb(); });
       },
+      // a learning screen has been explained: a short pause, then on by itself
+      settle: () => { if (!alive()) return never; setReplay(true); return ctx.wait(1.2); },
       button: btn => new Promise(r => btn.addEventListener('click', () => { sfx('tap'); hush(); if (alive()) r(); }, { once: true })),
       wait: t => new Promise(r => gsap.delayedCall(t, () => alive() && r())),
       play: tl => new Promise(r => tl.eventCallback('onComplete', () => alive() && r())),
-      next: () => alive() && go(Math.min(i + 1, SCREENS.length - 1)),
+      next: () => alive() && openScreen(Math.min(i + 1, SCREENS.length - 1)),
       restart: () => alive() && go(i),
       replay: fn => { replayFn = fn; },
-      officeFrom: officeWasUp && prev && prev.office ? prev.layout : null,
+      officeFrom: officeWasUp && prev && prev.office ? prev.id : null,
       alive
     };
     if (s.office) office.load().then(() => alive() && s.run(ctx)); // office frames are fetched on first use
     else s.run(ctx);
+  }
+  // open a screen; crossing into another stage (or coming from home) shows the stage cover first
+  function openScreen(i) {
+    const k = stageOf(i), crossing = stage.dataset.layout === 'home' || cur < 0 || stageOf(cur) !== k;
+    if (crossing) cover(`Stage ${k + 1} of ${STAGES.length} · ${STAGES[k].kind}`, STAGES[k].name, () => go(i));
+    else go(i);
   }
 
   /* ---------- content ---------- */
@@ -726,58 +827,65 @@
   const lower = s => s.charAt(0).toLowerCase() + s.slice(1);
   const infoWrong = () => 'That sentence gives information. It does not tell anyone to act.';
 
-  /* F2 opening scene: the picture across the top (the narrator stands on it), her words under it as a caption that
-     follows the voice, and a button to go on. */
-  const opening = (c, picHtml, btnLabel) => {
-    view.innerHTML = `<div class="op-pic${picHtml ? '' : ' empty'}">${picHtml || ''}<div class="nar" data-char="narrator">${ART.narrator()}</div></div>
-      <p class="op-cap"></p><button type="button" class="btn primary op-btn">${btnLabel}</button>`;
-    gsap.from('.op-pic .nar', { x: -80, opacity: 0, duration: .7, ease: 'power2.out', delay: .2 });
-    narratorRig.mount($('.nar', view));
-    loop('.nar-rig', { scaleY: 1.012, duration: 2.4, yoyo: true, ease: 'sine.inOut' }); // breathing
-    return $('.op-btn', view);
-  };
+  /* The opening of a stage: the narrator stands on the left and speaks; the picture sits on the right with her words
+     under it, one line at a time. When she has finished she steps away, the picture grows to full width, and the
+     stage moves on by itself. */
+  async function intro(c, { pic = '', withOffice = false, lines }) {
+    body.innerHTML = `<div class="intro"><div class="nar" data-char="narrator">${ART.narrator()}</div>
+      <div class="photo${pic || withOffice ? '' : ' empty'}">${pic}</div><p class="intro-say"></p></div>`;
+    const wrap = $('.intro', body), nar = $('.nar', wrap), photo = $('.photo', wrap);
+    narratorRig.mount(nar);
+    loop($('.nar-rig', nar), { scaleY: 1.012, duration: 2.4, yoyo: true, ease: 'sine.inOut' }); // breathing
+    gsap.from(nar, { x: -70, opacity: 0, duration: .8, ease: 'power2.out', delay: .15 });
+    rise([photo]);
+    if (withOffice) { office.place({ ...posOf(photo), r: 22, fy: .3 }); gsap.from(officeEl, { opacity: 0, duration: .5, delay: .1 }); }
+    c.replay(lines);
+    await c.wait(.5);
+    await lines();
+    // she steps away; the picture grows to the full width
+    wrap.classList.add('grow'); sfx('swish');
+    gsap.to(nar, { opacity: 0, xPercent: -25, scale: .92, transformOrigin: '50% 100%', duration: .7, ease: 'power2.inOut' });
+    if (withOffice) office.place({ x: 130 + 45, y: 94, w: 930, h: 523, r: 22, fy: .3 }, .9);
+    setReplay(true);
+    await c.wait(1.9);
+    c.next();
+  }
 
-  /* Stage done / segment complete pop-up, then back to the stages screen */
+  /* Stage done: Swiftee cheers, then the next stage opens by itself (after the last stage: back home) */
   const done = new Set();
   function stageDone(c, k) {
     done.add(k);
-    const all = done.size === STAGES.length;
-    hideToast(); killTimer();
+    const last = k === STAGES.length - 1, all = done.size === STAGES.length;
+    hideFb(); killTimer();
     sfx('done');
-    if (!FAST && window.confetti) confetti({ particleCount: 110, spread: 90, origin: { y: .4 }, colors: ['#0E1A40', '#3557C5', '#16A34A', '#FFE08A'], disableForReducedMotion: true });
     openModal({
-      pic: `assets/swiftee/${all ? 'excited' : 'proud'}.webp`,
-      title: all ? 'Segment 4 complete!' : `Stage ${k + 1} complete!`,
-      text: all ? 'Ananya is registered. You can spot an instruction and follow the steps in order.' : 'Next: help Ananya follow the officer’s instructions in Room 12.',
-      actions: [['Back to the stages', () => { picked = nextStage(); toHub(); }]]
+      sw: last ? 'excited' : 'proud',
+      title: last ? (all ? 'Segment 4 complete!' : 'Stage done!') : 'Stage done!',
+      text: last ? (all ? 'You finished both stages.' : `${STAGES[k].name} is finished.`) : `${STAGES[k].name} · Next: ${STAGES[k + 1].name}`
     });
-    c.say('narrator', all ? 'Well done! You have finished Segment 4.' : `Well done! You have finished Stage ${k + 1}.`);
     if (all) window.dispatchEvent(new CustomEvent('segment4:complete'));
+    Promise.all([c.say('narrator', last && all ? 'Well done! You have finished Segment 4.' : `Well done! You have finished Stage ${k + 1}.`), c.wait(2.6)])
+      .then(() => { closeModal(); picked = nextStage(); if (last) toHub(); else openScreen(STAGES[k + 1].first); });
   }
 
   /* ---------- Stage 1 ---------- */
-  /* Screen 01 — opening scene (F2) */
-  const s01 = { id: '01', layout: 'open', label: 'Opening: the lobby', run: async c => {
-    const btn = opening(c, `${ART.lobby()}<span class="tag t1">${I.info}Where registration is</span><span class="tag t2">${I.act}What to do to get there</span>`, 'See the examples');
-    gsap.set('.tag', { opacity: 0, y: 12 });
-    c.button(btn).then(() => c.next());
-    const lines = async () => {
+  /* Screen 01 — the opening of Stage 1: the lobby */
+  const s01 = { id: '01', label: 'Opening: the lobby', run: c => intro(c, {
+    pic: `${ART.lobby()}<span class="tag t1">${I.info}Where registration is</span><span class="tag t2">${I.act}What to do to get there</span>`,
+    lines: async () => {
+      gsap.set('.tag', { opacity: 0, y: 10 });
       gsap.to('.t1', { opacity: 1, y: 0, duration: .4, delay: 1.8 });
       gsap.to('.t2', { opacity: 1, y: 0, duration: .4, delay: 3.4 });
       await c.say('narrator', 'The senior told Ananya two things: where registration is, and what to do to get there.');
       await c.say('narrator', 'Every day, people tell us things and ask us to do things.');
       await c.say('narrator', 'Let’s learn how to spot an instruction.');
-    };
-    c.replay(lines);
-    await c.wait(.8);
-    await lines();
-    pop(btn);
-  } };
+    }
+  }) };
 
-  /* Screen 02 — learning screen (G4): four kinds of sentence, one at a time, in a steps row. The demo card shows a
-     picture of what each one means (a floor plan where Ananya walks, or the office where she sits), the rule, the
-     example with labels that pop in as the narrator explains them, and the check "Does it tell you to do something?".
-     At the end the four sentences sort into the same two boxes as Screen 03. */
+  /* Screen 02 — learning screen: four kinds of sentence, one at a time, in a steps strip. The picture container shows
+     what each one means (a floor plan where Ananya walks, or the office where she sits); the text container shows the
+     rule, the example with labels that pop in as the narrator explains them, and the check "Does it tell you to do
+     something?". At the end the four sentences sort into the same two groups as Screen 03. */
   const Wd = (k, text, note, up) => `<span class="w ${k}">${text}${note ? `<span class="note ${up ? 'up' : 'dn'}"><i>${note}</i></span>` : ''}</span>`;
   const markWords = (root, sel) => {
     $$(sel, root).forEach(w => {
@@ -807,8 +915,8 @@
       <path class="pin-drop" d="M0 104c-14-18-24-30-24-42a24 24 0 0 1 48 0c0 12-10 24-24 42z"/><circle class="pin-dot" cy="62" r="9"/></g></g>
     <g class="walker"><circle class="wk-ring" r="31"/><image href="assets/generated/lobby.webp" x="-281" y="-68" width="800" height="450" clip-path="url(#s02-face)"/></g>
   </svg>`;
-  const steps = (list, l) => `<div class="steps" style="--l:${l}px">${list.map(([emo, label], i) => `<div class="step"><span class="tile2">${emo}<i class="n">${i + 1}</i></span><b>${label}</b></div>`).join('')}</div>`;
-  const s02 = { id: '02', layout: 'teach', label: 'Information or instruction?', run: async c => {
+  const steps = (list, l) => `<div class="steps-box"><div class="steps" style="--l:${l}px">${list.map(([emo, label], i) => `<div class="step"><span class="tile2">${emo}<i class="n">${i + 1}</i></span><b>${label}</b></div>`).join('')}</div></div>`;
+  const s02 = { id: '02', label: 'Information or instruction?', run: async c => {
     const K = [
       { emo: 'ℹ️', label: 'Information', rule: 'Information tells you a fact.', speak: 'Registration is in Room 12.',
         eg: `Registration is in ${Wd('fact', 'Room 12', 'where it is')}.`, yes: false, ans: 'It gives information.' },
@@ -821,15 +929,14 @@
         yes: true, ans: 'Two actions, in order.' }
     ];
     const plainEg = k => k.speak.replace(/\b(Go|sit|take)\b/g, '<b class="hl a">$1</b>').replace(/\b(Please|then)\b/g, '<b class="hl m">$1</b>');
-    tcard.innerHTML = `<h2 class="t-head">Information or instruction? Listen to each example.</h2>
-      ${steps(K.map(k => [k.emo, k.label]), 130)}
-      <div class="demo"><div class="d-pic">${floorPlan()}<img class="ph pa" src="assets/office-arrival.webp" alt=""><img class="ph pb" src="assets/generated/office-seated.webp" alt=""></div>
-        <div class="d-txt"><p class="rule"></p><p class="eg"></p>
-          <div class="check"><span class="q2">Does it tell you to do something?</span><span class="ans"><b></b><em></em></span></div></div></div>
-      <div class="t-foot"><button type="button" class="btn primary gotit" hidden>Got it</button></div>`;
-    const head = $('.t-head', tcard), tabs = $$('.step', tcard), demo = $('.demo', tcard);
-    const rule = $('.rule', tcard), eg = $('.eg', tcard), test = $('.check', tcard), ans = $('.ans', tcard), gotit = $('.gotit', tcard);
-    const map = $('.lmap', tcard), walker = $('.walker', map), pin = $('.pin', map), photoA = $('.pa', tcard), photoB = $('.pb', tcard);
+    setInstr('Information or instruction? Listen to each example.');
+    fill(`${steps(K.map(k => [k.emo, k.label]), 120)}
+      <div class="lay w45 demo"><div class="box pic d-pic">${floorPlan()}<img class="ph pa" src="assets/office-arrival.webp" alt=""><img class="ph pb" src="assets/generated/office-seated.webp" alt=""></div>
+        <div class="box d-txt"><p class="rule"></p><p class="eg"></p>
+          <div class="check"><span class="q2">Does it tell you to do something?</span><span class="ans"><b></b><em></em></span></div></div></div>`);
+    const tabs = $$('.step', body), demo = $('.demo', body);
+    const rule = $('.rule', body), eg = $('.eg', body), test = $('.check', body), ans = $('.ans', body);
+    const map = $('.lmap', body), walker = $('.walker', map), pin = $('.pin', map), photoA = $('.pa', body), photoB = $('.pb', body);
     let at = 0, summary = false;
     const open = i => {
       at = i;
@@ -864,11 +971,10 @@
       if (summary) { await c.say('narrator', 'Information tells you something.'); await c.say('narrator', 'An instruction tells you to do something.'); }
       else { await c.say('narrator', K[at].rule); await c.say('narrator', K[at].speak); }
     });
-
+    gsap.set([rule, eg, test], { opacity: 0 });
     gsap.set(pin, { opacity: 0 }); resetMap();
-    gsap.from([head, tabs, demo], { opacity: 0, y: 18, stagger: .05, duration: .4, ease: 'power2.out' });
     await c.wait(.5);
-    await c.say('narrator', head.textContent, head);
+    await c.ask();
 
     // 1 · Information: a pin drops on Room 12. Ananya does not move: there is nothing to do.
     open(0); picture('map');
@@ -925,13 +1031,12 @@
     showTest();
     await c.wait(1);
 
-    // the four sentences sort into the two boxes the learner will use next
+    // the four sentences sort into the two groups the learner will use next
     summary = true;
     tabs.forEach(t => { t.classList.remove('now'); t.classList.add('done'); });
-    await c.play(gsap.to([$('.d-pic', demo), $('.d-txt', demo)], { opacity: 0, duration: .35 }));
-    demo.classList.add('wide');
-    demo.innerHTML = `<div class="sorts">${[['info', I.info, 'Gives information', [K[0]]], ['act', I.act, 'Tells you to do something', K.slice(1)]]
-      .map(([k, ic, h, list]) => `<div class="sbox" data-cat="${k}"><h3>${ic}${h}</h3>${list.map(x => `<p class="sl">${plainEg(x)}</p>`).join('')}</div>`).join('')}</div>`;
+    await c.play(gsap.to($$('.box', demo), { opacity: 0, duration: .35 }));
+    demo.innerHTML = [['info', I.info, 'Gives information', [K[0]]], ['act', I.act, 'Tells you to do something', K.slice(1)]]
+      .map(([k, ic, h, list]) => `<div class="box sbox" data-cat="${k}"><h3>${ic}${h}</h3>${list.map(x => `<p class="sl">${plainEg(x)}</p>`).join('')}</div>`).join('');
     const [boxI, boxA] = $$('.sbox', demo);
     gsap.set([boxI, boxA, $$('.sl', demo)], { opacity: 0 });
     gsap.fromTo(boxI, { opacity: 0, y: 20 }, { opacity: 1, y: 0, duration: .4 });
@@ -940,27 +1045,26 @@
     gsap.fromTo(boxA, { opacity: 0, y: 20 }, { opacity: 1, y: 0, duration: .4 });
     gsap.fromTo($$('.sl', boxA), { opacity: 0, x: 30 }, { opacity: 1, x: 0, duration: .4, stagger: .3, delay: .25 });
     await c.say('narrator', 'An instruction tells you to do something.');
-    gotit.hidden = false; pop(gotit); gotit.focus({ preventScroll: true });
-    await c.button(gotit);
+    await c.settle();
     c.next();
   } };
 
-  /* Screen 03 — G2 centre stack: swipe each sentence card. Right = it tells you to do something; left = it gives
-     information. Two tries per card. */
-  const s03 = { id: '03', layout: 'stack', label: 'Sort six sentences', run: async c => {
-    view.innerHTML = `<div class="orig"><span class="kicker">Instruction or information?</span><p>An instruction tells you to do something. Information tells you a fact.</p></div>
-      <p class="q sw-q">Does this sentence tell you to do something?</p>
-      <div class="stack"></div>
-      <div class="sw-btns"><button type="button" class="sw-btn info" data-cat="info"><i>${I.info}</i>Gives information</button><button type="button" class="sw-btn act" data-cat="act"><i>${I.act}</i>Tells you to do something</button></div>
-      <p class="sw-tip">Tip: swipe the card left or right, or press ← / →</p>`;
-    const stackEl = $('.stack', view), q = $('.sw-q', view), btns = $$('.sw-btn', view);
-    gsap.from([$('.orig', view), q, stackEl, $('.sw-btns', view)], { opacity: 0, y: 14, stagger: .06, duration: .4 });
+  /* Screen 03 — sort six sentences: the sentence card on the left (swipe it), the two answers on the right.
+     Right = it tells you to do something; left = it gives information. Two tries per card. */
+  const s03 = { id: '03', label: 'Sort six sentences', run: async c => {
+    setInstr('Does this sentence tell you to do something?');
+    fill(`<div class="lay w55"><div class="box sort-l"><p class="sort-note">An instruction tells you to do something. Information tells you a fact.</p><div class="stack"></div><p class="sort-count"></p></div>
+      <div class="box"><p class="act-hint">Tap an answer, or swipe the card: left for information, right for an instruction. You can also press ← or →.</p>
+        <div class="opts"><button type="button" class="opt ic" data-cat="info"><span class="oic">${I.info}</span>Gives information</button><button type="button" class="opt ic" data-cat="act"><span class="oic">${I.act}</span>Tells you to do something</button></div></div></div>`);
+    const stackEl = $('.stack', body), count = $('.sort-count', body), btns = $$('.opt', body);
     let k = 0, misses = 0, busy = true, top = null, drag = null, finished;
     const build = () => {
       stackEl.innerHTML = `${k < SORT.length - 1 ? '<div class="scard under"><p class="txt">.</p></div>' : ''}
         <div class="scard top" tabindex="0"><span class="kicker">Sentence ${k + 1} of ${SORT.length}</span><button type="button" class="spk" aria-label="Listen">${I.speaker}</button>
         <p class="txt">${SORT[k][0]}</p><span class="stamp info">INFORMATION</span><span class="stamp act">INSTRUCTION</span></div>`;
+      count.textContent = `${k} of ${SORT.length} sorted`;
       top = $('.scard.top', stackEl); misses = 0;
+      btns.forEach(b => b.classList.remove('right', 'reveal', 'flash-wrong', 'dim'));
       const [sInfo, sAct] = [$('.stamp.info', top), $('.stamp.act', top)];
       $('.spk', top).addEventListener('click', e => { e.stopPropagation(); if (!pending) c.say('narrator', SORT[k][0], $('.txt', top)); });
       gsap.from(top, { y: 24, opacity: 0, duration: .35, ease: 'power2.out' });
@@ -971,41 +1075,47 @@
       })[0];
       busy = false;
     };
+    const btnOf = cat => btns.find(b => b.dataset.cat === cat);
     const fly = (cat, cls) => new Promise(r => { top.classList.add(cls); gsap.to(top, { xPercent: cat === 'act' ? 140 : -140, x: 0, rotation: cat === 'act' ? 18 : -18, opacity: 0, duration: .45, ease: 'power2.in', delay: .25, onComplete: r }); });
     const decide = async cat => {
       if (busy) return;
       busy = true;
       if (pending) hush();
-      hideToast();
+      hideFb();
       const [text, right, why] = SORT[k];
+      const b = btnOf(cat);
       if (cat === right) {
         sfx('ok'); sfx('swish');
+        b.classList.add('right'); btnOf(cat === 'act' ? 'info' : 'act').classList.add('dim');
         await fly(cat, cat === 'act' ? 'ring-act' : 'ring-info');
         return nextCard();
       }
       sfx('no'); misses++;
-      top.classList.add('ring-fix');
+      top.classList.add('ring-fix'); b.classList.add('flash-wrong'); wob(b);
       gsap.to(top, { x: 0, rotation: 0, duration: .25 });
       await shake(top);
       top.classList.remove('ring-fix');
       const first = $('.txt', top);
       if (misses === 1) { // why it's wrong, and the first word glows
-        setHint('Does it start with an action word? Then it tells you to do something.');
-        first.innerHTML = first.textContent.replace(/^(\S+)/, '<span class="kw">$1</span>');
-        pulse($('.kw', first));
+        const glowFirst = () => { if (!$('.kw', first)) first.innerHTML = first.textContent.replace(/^(\S+)/, '<span class="kw">$1</span>'); pulse($('.kw', first)); };
+        setHint('Does it start with an action word? Then it tells you to do something.', glowFirst);
+        glowFirst();
+        gsap.delayedCall(.9, () => b.classList.remove('flash-wrong'));
         busy = false;
         c.fb('fix', right === 'info' ? 'This sentence has no action word. Look at the first word.' : 'Look at the first word. Is it an action word?');
         return;
       }
-      sfx('reveal'); glow(top);
+      b.classList.remove('flash-wrong'); b.classList.add('dim');
+      sfx('reveal'); glow(top); btnOf(right).classList.add('reveal');
       await c.wait(.4);
       await fly(right, right === 'act' ? 'ring-act' : 'ring-info');
-      await c.done('show', `${text} ${why}`, 'Next card');
+      await c.done('show', `${text} ${why}`);
       nextCard();
     };
     const nextCard = () => {
       if (drag) drag.kill();
       k++;
+      setHint(null);
       if (k >= SORT.length) return finished();
       build();
       c.say('narrator', SORT[k][0], $('.txt', top)); // each sentence is read aloud as its card comes up
@@ -1013,44 +1123,39 @@
     btns.forEach(b => b.addEventListener('click', () => decide(b.dataset.cat)));
     const key = e => { if (stage.dataset.screen !== '03' || !modal.hidden) return; if (e.key === 'ArrowLeft') decide('info'); if (e.key === 'ArrowRight') decide('act'); };
     addEventListener('keydown', key); cleanups.push(() => removeEventListener('keydown', key));
-    c.replay(() => c.ask(q));
+    c.replay(() => c.ask());
     await c.wait(.5);
     build(); busy = true;
     await c.say('narrator', 'Some sentences give information. Some tell you to do something.');
-    await c.ask(q);
+    await c.ask();
     c.say('narrator', SORT[0][0], $('.txt', top));
     busy = false;
     startTimer(c);
     await new Promise(r => { finished = r; });
     killTimer(); sfx('done');
+    count.textContent = `${SORT.length} of ${SORT.length} sorted`;
     stackEl.innerHTML = '';
     await c.done('good', 'All six sentences are sorted.');
     c.next();
   } };
 
-  /* Screens 04–08 — five everyday rounds (G1). Left: the question card with the place. Right: the board card with
-     who is speaking and their two sentences. Step 1: put the actions in order. Step 2 (Type 2): pick the sentence
-     that told you what to do. */
-  const roundScreen = n => ({ id: '0' + (n + 4), layout: 'cards', label: `Round ${n + 1}: ${ROUNDS[n].id}`, run: async c => {
+  /* Screens 04–08 — five everyday rounds. Left: the place, who is speaking and their two sentences. Right: the answer.
+     Step 1: put the actions in order. Step 2: pick the sentence that told you what to do. */
+  const roundScreen = n => ({ id: '0' + (n + 4), label: `Round ${n + 1}: ${ROUNDS[n].id}`, run: async c => {
     const r = ROUNDS[n], sp = SPEAKERS[r.who];
     if (ROUNDS[n + 1]) { preload(ROUNDS[n + 1].order); new Image().src = ART.sceneSrc(ROUNDS[n + 1].id); }
-    const left = (q, help) => {
-      qcard.innerHTML = `<p class="q">${q}</p><p class="help">${help}</p><div class="ans-host"></div><div class="qpic">${ART.scene(r.id)}</div>`;
-      gsap.from($$('.q, .help, .qpic', qcard), { opacity: 0, y: 10, stagger: .06, duration: .35 });
-      return [$('.q', qcard), $('.ans-host', qcard)];
-    };
-    bcard.innerHTML = `<div class="btitle"><span class="av">${ART.avatar(r.who)}</span>${sp.label} says<button type="button" class="round spk2" aria-label="Listen again">${I.speaker}</button></div>
-      <div class="rows">${[['info', r.info], ['instr', r.instr]].map(([k, t]) => `<div class="row" data-k="${k}"><button type="button" class="spk" aria-label="Listen">${I.speaker}</button><span class="rtxt">${fmt(t)}</span></div>`).join('')}</div>
-      <div class="seq-host" style="flex:1;display:flex;min-height:0"></div>`;
-    const rows = $$('.row', bcard), instrRow = rows[1], seqHost = $('.seq-host', bcard);
+    setInstr('Put the steps in order.');
+    fill(`<div class="lay"><div class="box pic"><div class="ph-top" style="height:196px">${ART.scene(r.id)}</div>
+        <div class="box-in"><div class="who-row"><span class="av">${ART.avatar(r.who)}</span>${sp.label} says</div>
+          <div class="rows">${[['info', r.info], ['instr', r.instr]].map(([k, t]) => `<div class="row" data-k="${k}"><button type="button" class="spk" aria-label="Listen">${I.speaker}</button><span class="rtxt">${fmt(t)}</span></div>`).join('')}</div></div></div>
+      <div class="box abox"><p class="act-hint">Drag each card to a box, or tap a card and then a box.</p><div class="seq-host" style="flex:1;display:flex;min-height:0"></div></div></div>`);
+    const rows = $$('.row', body), instrRow = rows[1], ansBox = $('.abox', body), seqHost = $('.seq-host', body);
     const audio = async () => { await c.say(r.who, r.info); await c.say(r.who, r.instr); };
     rows.forEach((row, i) => $('.spk', row).addEventListener('click', () => { if (!pending) c.say(r.who, i ? r.instr : r.info); }));
-    $('.spk2', bcard).addEventListener('click', () => { if (!pending) audio(); });
     c.replay(audio);
     const hintGlow = () => pulse($$('.hl.a', instrRow));
 
     // step 1 · put the actions in order
-    let [q] = left('Put the steps in order.', 'Drag each card to a box, or tap a card and then a box.');
     await c.wait(.6);
     await audio(); // plays once on entry
     const [a, b] = r.order.map(id => r.cards.find(k => k[0] === id)[1]);
@@ -1059,11 +1164,11 @@
     startTimer(c);
     await new Promise(done => {
       sequence(seqHost, r.cards, r.order, async (ok, seq) => {
-        hideToast();
+        hideFb();
         if (ok) { seq.good(); sfx('ok'); return done(); }
         sfx('no'); await seq.shake();
         if (++misses === 1) { // why it's wrong, then the action words glow
-          setHint(r.hint); hintGlow();
+          setHint(r.hint, hintGlow); hintGlow();
           await c.fb('fix', `The action after ‘then’ comes second. ${r.hint}`);
           seq.reset();
         } else { // second wrong try: the right order is shown
@@ -1072,19 +1177,19 @@
           done();
         }
       });
-      c.ask(q);
+      c.ask();
     });
     await c.done(shown ? 'show' : 'good', orderText);
 
     // step 2 · which sentence told you what to do?
-    setHint(null);
-    seqHost.innerHTML = ''; orderDone(seqHost, r.cards, r.order);
-    let host;
-    [q, host] = left('Which sentence told you what to do?', 'Tap one answer.');
+    setHint(null); setReplay(false);
+    setInstr('Which sentence told you what to do?');
+    ansBox.innerHTML = '<p class="act-hint">Tap one answer.</p>';
+    rise([ansBox]);
     const options = [{ text: r.info }, { text: r.instr, correct: true }];
     if (n % 2) options.reverse();
-    const picked = choice(c, host, { options, hint: r.hint, whyWrong: infoWrong, onHint: hintGlow });
-    c.ask(q);
+    const picked = choice(c, ansBox, { options, hint: r.hint, whyWrong: infoWrong, onHint: hintGlow });
+    c.ask();
     shown = await picked;
     killTimer();
     instrRow.classList.add('found');
@@ -1092,25 +1197,23 @@
     c.next();
   } });
 
-  /* Screen 09 — learning screen (G4): the three steps, worked through on Mother's instruction from the kitchen. */
-  const s09 = { id: '09', layout: 'teach', label: 'The pattern', run: async c => {
+  /* Screen 09 — learning screen: the three steps, worked through on Mother's instruction from the kitchen. */
+  const s09 = { id: '09', label: 'The pattern', run: async c => {
     const r = ROUNDS[0], [a, b] = r.order.map(id => r.cards.find(k => k[0] === id));
-    tcard.innerHTML = `<h2 class="t-head">Three steps to follow an instruction</h2>
-      ${steps([['🔎', 'Find the action word'], ['👂', 'Listen for ‘then’'], ['✅', 'Do them in order']], 260)}
-      <div class="demo"><div class="d-pic">${ROUNDS.map(x => ART.scene(x.id)).join('')}
+    setInstr('Three steps to follow an instruction');
+    fill(`${steps([['🔎', 'Find the action word'], ['👂', 'Listen for ‘then’'], ['✅', 'Do them in order']], 250)}
+      <div class="lay w45 demo"><div class="box pic d-pic">${ROUNDS.map(x => ART.scene(x.id)).join('')}
           <div class="who-chip"><span class="av">${ART.avatar(r.who)}</span>Mother</div>
           <div class="order">${[a, b].map(([id, label], i) => `${i ? `<span class="o-ar">${I.arrow}</span>` : ''}<div class="mini"><b>${i + 1}</b><span class="pic">${ART.card(id)}</span>${label}</div>`).join('')}</div></div>
-        <div class="d-txt"><p class="inf"><span class="inf-tag">${I.info}Information</span>${r.info}</p>
-          <p class="eg"><span class="ln"><i class="sn">1</i>${Wd('act', 'Boil', 'action word', true)} the water, ${Wd('mk', 'then', 'what comes next', true)}</span><span class="ln"><i class="sn">2</i>${Wd('act', 'add', 'action word')} the tea leaves.</span></p></div></div>
-      <div class="t-foot"><button type="button" class="btn primary gotit" hidden>Got it</button></div>`;
+        <div class="box d-txt"><p class="inf"><span class="inf-tag">${I.info}Information</span>${r.info}</p>
+          <p class="eg"><span class="ln"><i class="sn">1</i>${Wd('act', 'Boil', 'action word', true)} the water, ${Wd('mk', 'then', 'what comes next', true)}</span><span class="ln"><i class="sn">2</i>${Wd('act', 'add', 'action word')} the tea leaves.</span></p></div></div>`);
     office.load(); // get the Stage 2 illustrations ready while the recap plays
-    const head = $('.t-head', tcard), tabs = $$('.step', tcard), scenes = $$('.d-pic .scene-img', tcard), eg = $('.eg', tcard), inf = $('.inf', tcard);
-    const chip = $('.who-chip', tcard), order = $('.order', tcard), minis = $$('.mini', tcard), sns = $$('.sn', eg), gotit = $('.gotit', tcard);
+    const tabs = $$('.step', body), scenes = $$('.d-pic .scene-img', body), eg = $('.eg', body), inf = $('.inf', body);
+    const chip = $('.who-chip', body), order = $('.order', body), minis = $$('.mini', body), sns = $$('.sn', eg);
     const step = i => { tabs.forEach((s, j) => { s.classList.toggle('now', j === i); s.classList.toggle('done', j < i); }); pop($('.tile2', tabs[i])); };
-    gsap.set([scenes, chip, inf, eg, order, minis, $$('.o-ar', tcard)], { opacity: 0 });
+    gsap.set([scenes, chip, inf, eg, order, minis, $$('.o-ar', body)], { opacity: 0 });
     gsap.set($$('.note i', eg), { opacity: 0, scale: .5 });
     gsap.set(sns, { opacity: .25 });
-    gsap.from([head, $('.steps', tcard), $('.demo', tcard)], { opacity: 0, y: 18, stagger: .06, duration: .4, ease: 'power2.out' });
     c.replay(async () => { await c.say('narrator', r.info); await c.say('narrator', plain(r.instr)); });
     await c.wait(.6);
     // five places flash by and the kitchen stays
@@ -1135,59 +1238,45 @@
       gsap.timeline()
         .add(() => { gsap.to(sns[0], { opacity: 1, duration: .2 }); pop(sns[0]); })
         .fromTo(minis[0], { opacity: 0, y: 20, scale: .8 }, { opacity: 1, y: 0, scale: 1, duration: .4, ease: 'back.out(2)' })
-        .to($('.o-ar', tcard), { opacity: 1, duration: .25 })
+        .to($('.o-ar', body), { opacity: 1, duration: .25 })
         .add(() => { gsap.to(sns[1], { opacity: 1, duration: .2 }); pop(sns[1]); })
         .fromTo(minis[1], { opacity: 0, y: 20, scale: .8 }, { opacity: 1, y: 0, scale: 1, duration: .4, ease: 'back.out(2)' });
     });
     await c.say('narrator', 'Listen for ‘then’, and do the actions in order.');
     await c.wait(1.6);
     tabs.forEach(s => { s.classList.remove('now'); s.classList.add('done'); });
-    gotit.hidden = false; pop(gotit); gotit.focus({ preventScroll: true });
-    await c.button(gotit);
+    await c.settle();
     stageDone(c, 0);
   } };
 
   /* ---------- Stage 2 ---------- */
-  /* Screen 10 — opening scene (F2): Room 12. The office picture sits in the opening frame; the narrator stands on it. */
-  const s10 = { id: '10', layout: 'open', office: true, label: 'Opening: Room 12', run: async c => {
-    office.form(0); office.show('arrive', 'full'); office.place({ x: 60, y: 96, w: 1160, h: 430, r: 28, fy: .3 });
-    const btn = opening(c, null, 'Help Ananya');
-    c.button(btn).then(() => c.next());
-    const lines = async () => {
+  /* Screen 10 — the opening of Stage 2: Room 12. The office picture sits in the opening picture; the narrator beside it. */
+  const s10 = { id: '10', office: true, label: 'Opening: Room 12', run: c => {
+    office.form(0); office.show('arrive', 'full');
+    return intro(c, { withOffice: true, lines: async () => {
       await c.say('narrator', 'Ananya has found Room 12. The officer will give her some instructions.');
       await c.say('narrator', 'Listen carefully and help her understand what to do.');
       await c.say('ananya', 'Hello! I’m here for registration.');
       await c.say('officer', 'Sure! I’ll guide you through the process.');
-    };
-    c.replay(lines);
-    await c.wait(.6);
-    await lines();
-    pop(btn);
+    } });
   } };
 
-  /* Screens 11–16 (G1). Left: the question card (question, answers, and a picture: the officer's desk or Ananya's form).
-     Right: the board card with the office scene and the officer's line under it. */
-  const officeScreen = (c, { shot, form, q, help, pic }) => {
+  /* Screens 11–16. Left: the office, with the speech strip (and Ananya's form) under it. Right: the answer. */
+  const officeScreen = (c, { shot, form, q, help }) => {
     office.form(form); office.show(shot);
-    qcard.innerHTML = `<p class="q">${q}</p><p class="help">${help}</p><div class="ans-host"></div>${pic === 'desk' ? '<div class="qpic"><img src="assets/office-officer-closeup.webp" alt="The officer at his desk with the forms, a pen and the tray."></div>' : pic === 'form' ? '<div class="qpic pipslot" style="background:none"></div>' : ''}`;
-    bcard.innerHTML = `<div class="btitle"><span class="av ini" data-who="officer" style="width:30px;height:30px;font-size:15px">O</span>Room 12 · Registration desk</div>
-      <div class="oslot" style="flex:none;height:346px;margin-top:10px"></div><div class="sayslot" style="flex:1;margin-top:12px"></div>`;
-    const slot = boxOf($('.oslot', bcard)), ss = boxOf($('.sayslot', bcard));
-    office.place({ ...slot, r: 14, fy: .4 }, c.officeFrom ? .9 : 0);
-    Object.assign(sayEl.style, { left: `${ss.x}px`, top: `${ss.y}px`, width: `${ss.w}px`, height: `${ss.h}px` });
+    setInstr(q);
+    fill(`<div class="lay w55"><div class="box pic"><div class="oslot" style="height:272px"></div><div class="ostrip"></div></div>
+      <div class="box abox"><p class="act-hint">${help}</p></div></div>`);
+    const strip = $('.ostrip', body);
+    strip.append(sayEl, pip);
     sayEl.dataset.on = '1';
-    // Ananya's form: the picture in the question card, or (when the answers fill that card) a small copy beside the speech
-    const ps = $('.pipslot', qcard);
-    pip.classList.toggle('compact', !ps);
-    const fitPip = () => { if (ps) { const b = boxOf(ps); Object.assign(pip.style, { left: `${b.x}px`, top: `${b.y}px`, width: `${b.w}px` }); } }; // call again once the answers are in
-    fitPip();
-    if (!ps && form) { Object.assign(pip.style, { left: `${ss.x + ss.w - 200}px`, top: `${ss.y}px`, width: '200px' }); sayEl.style.width = `${ss.w - 212}px`; }
-    gsap.from($$('.q, .help, .qpic', qcard), { opacity: 0, y: 10, stagger: .06, duration: .35 });
-    return [$('.q', qcard), $('.ans-host', qcard), fitPip];
+    office.place({ ...posOf($('.oslot', body)), r: 18, top: true, fy: .4 }, c.officeFrom ? .9 : 0);
+    if (!c.officeFrom) gsap.from(officeEl, { opacity: 0, duration: .5, delay: .3 });
+    return $('.abox', body);
   };
 
-  const s11 = { id: '11', layout: 'cards', office: true, label: 'Please sit down', run: async c => {
-    const [q, host] = officeScreen(c, { shot: 'stand', form: 0, q: 'Select the instruction.', help: 'One sentence gives information. The other tells Ananya what to do.', pic: 'desk' });
+  const s11 = { id: '11', office: true, label: 'Please sit down', run: async c => {
+    const host = officeScreen(c, { shot: 'stand', form: 0, q: 'Select the instruction.', help: 'One sentence gives information. The other tells Ananya what to do. Tap one answer.' });
     const lines = async () => { await c.say('officer', 'This is the registration desk.'); await c.say('officer', '_Please_ *sit* down.'); };
     c.replay(lines);
     await c.wait(.6);
@@ -1195,15 +1284,15 @@
     const why = '‘Please sit down’ tells Ananya what to do. ‘Sit’ is the action word.';
     const picked = choice(c, host, { hint: 'Look for the sentence that asks Ananya to do something.', whyWrong: infoWrong, onHint: () => pulse($$('.hl.a', sayEl)),
       options: [{ text: 'This is the registration desk.' }, { text: '_Please_ *sit* down.', correct: true }] });
-    c.ask(q);
+    c.ask();
     const shown = await picked;
     c.play(office.sit()); // only a right answer seats Ananya
     await c.done(shown ? 'show' : 'good', why);
     c.next();
   } };
 
-  const s12 = { id: '12', layout: 'cards', office: true, label: 'Take a registration form', run: async c => {
-    const [q, host] = officeScreen(c, { shot: 'seated', form: 0, q: 'Which sentence tells Ananya what to do?', help: 'Select the command.', pic: 'desk' });
+  const s12 = { id: '12', office: true, label: 'Take a registration form', run: async c => {
+    const host = officeScreen(c, { shot: 'seated', form: 0, q: 'Which sentence tells Ananya what to do?', help: 'Select the command. Tap one answer.' });
     const lines = async () => { await c.say('officer', 'The forms are on the desk.'); await c.say('officer', '*Take* a registration form.'); await c.say('officer', 'The form has three sections.'); };
     c.replay(lines);
     await c.wait(.5);
@@ -1213,46 +1302,46 @@
     const why = '‘Take’ is the action word. It tells Ananya what to do.';
     const picked = choice(c, host, { hint: 'Look for the sentence that asks Ananya to do something.', whyWrong: infoWrong,
       options: [{ text: 'The forms are on the desk.' }, { text: '*Take* a registration form.', correct: true }, { text: 'The form has three sections.' }] });
-    c.ask(q);
+    c.ask();
     const shown = await picked;
     c.play(office.takeForm());
     await c.done(shown ? 'show' : 'good', why);
     c.next();
   } };
 
-  const s13 = { id: '13', layout: 'cards', office: true, label: 'Tap the action word', run: async c => {
-    const [q, host, fitPip] = officeScreen(c, { shot: 'taking', form: 1, q: 'Which word tells Ananya what to do?', help: 'Tap the action word.', pic: 'form' });
+  const s13 = { id: '13', office: true, label: 'Tap the action word', run: async c => {
+    const host = officeScreen(c, { shot: 'taking', form: 1, q: 'Which word tells Ananya what to do?', help: 'Tap the action word.' });
     const line = () => c.say('officer', 'Write your name at the top.');
     c.replay(line);
     await c.wait(.6);
     await line();
     const why = '‘Write’ is the action word. It tells Ananya what to do.';
     const picked = wordTiles(c, host, { words: ['Write', 'your', 'name', 'at', 'the', 'top'], correct: 0, hint: 'Which word tells Ananya what to do? It is the first word.',
-      onHint: () => { const t = $('.txt', sayEl); if (t) { t.innerHTML = t.textContent.replace(/^(\S+)/, '<span class="kw">$1</span>'); pulse($('.kw', t)); } } });
-    fitPip();
-    c.ask(q);
+      onHint: () => { const t = $('.txt', sayEl); if (t) { if (!$('.kw', t)) t.innerHTML = t.textContent.replace(/^(\S+)/, '<span class="kw">$1</span>'); pulse($('.kw', t)); } } });
+    c.ask();
     const shown = await picked;
     c.play(office.write('name'));
     await c.done(shown ? 'show' : 'good', why);
     c.next();
   } };
 
-  const s14 = { id: '14', layout: 'cards', office: true, label: 'Contact number, then sign', run: async c => {
-    const [q, host] = officeScreen(c, { shot: 'writing', form: 2, q: 'What should Ananya do first, and what next?', help: 'Put the actions in order.' });
+  const s14 = { id: '14', office: true, label: 'Contact number, then sign', run: async c => {
+    const host = officeScreen(c, { shot: 'writing', form: 2, q: 'What should Ananya do first, and what next?', help: 'Put the actions in order. Drag each card to a box, or tap a card and then a box.' });
     const line = () => c.say('officer', '*Write* your contact number, _then_ *sign* the form.');
     c.replay(line);
     await c.wait(.6);
     await line();
     let misses = 0, shown = false;
+    const hintGlow = () => pulse($$('.hl', sayEl));
     await new Promise(done => {
       sequence(host, [['sign', 'Sign the form'], ['contact', 'Write your contact number'], ['submit', 'Submit the form']], ['contact', 'sign'], async (ok, seq) => {
-        hideToast();
+        hideFb();
         if (ok) { seq.good(); sfx('ok'); return done(); }
         sfx('no'); await seq.shake();
-        if (++misses === 1) { setHint('Which action comes before ‘then’?'); pulse($$('.hl', sayEl)); await c.fb('fix', 'The action before ‘then’ comes first. Which action comes before ‘then’?'); seq.reset(); }
+        if (++misses === 1) { setHint('Which action comes before ‘then’?', hintGlow); hintGlow(); await c.fb('fix', 'The action before ‘then’ comes first. Which action comes before ‘then’?'); seq.reset(); }
         else { sfx('reveal'); shown = true; await seq.demo(c); done(); }
       });
-      c.ask(q);
+      c.ask();
     });
     c.play(office.write('contact', 'sign')); // both actions, in order, only after the right sequence
     await c.done(shown ? 'show' : 'good', shown ? 'First write the contact number, then sign the form.' : 'First the contact number, then the signature. ‘Then’ tells us which action comes next.');
@@ -1260,8 +1349,8 @@
   } };
 
   const TRAY_LINE = '_Please_ *place* the form in the tray, _then_ *collect* your bag.';
-  const s15 = { id: '15', layout: 'cards', office: true, label: 'Find the instruction', run: async c => {
-    const [q, host, fitPip] = officeScreen(c, { shot: 'writing', form: 3, q: 'Find the instruction.', help: 'Tap one answer.', pic: 'form' });
+  const s15 = { id: '15', office: true, label: 'Find the instruction', run: async c => {
+    const host = officeScreen(c, { shot: 'writing', form: 3, q: 'Find the instruction.', help: 'Tap one answer.' });
     const lines = async () => { await c.say('officer', 'Your form is complete.'); await c.say('officer', TRAY_LINE); };
     c.replay(lines);
     await c.wait(.6);
@@ -1269,121 +1358,140 @@
     const why = 'It has two action words, ‘place’ and ‘collect’, and ‘then’ gives the order.';
     const picked = choice(c, host, { hint: 'Find the action words and listen for ‘then’.', whyWrong: infoWrong, onHint: () => pulse($$('.hl', sayEl)),
       options: [{ text: 'Your form is complete.' }, { text: TRAY_LINE, correct: true }] });
-    fitPip();
-    c.ask(q);
+    c.ask();
     const shown = await picked;
     await c.done(shown ? 'show' : 'good', why);
     c.next();
   } };
 
-  const s16 = { id: '16', layout: 'cards', office: true, label: 'Tray, then bag', run: async c => {
-    const [q, host] = officeScreen(c, { shot: 'writing', form: 3, q: 'Put the actions in order.', help: 'Drag each card to a box.' });
+  const s16 = { id: '16', office: true, label: 'Tray, then bag', run: async c => {
+    const host = officeScreen(c, { shot: 'writing', form: 3, q: 'Put the actions in order.', help: 'Drag each card to a box, or tap a card and then a box.' });
     const line = () => c.say('officer', TRAY_LINE);
     c.replay(line);
     await c.wait(.6);
     await line();
     let misses = 0, shown = false;
+    const hintGlow = () => pulse($$('.hl', sayEl));
     await new Promise(done => {
       sequence(host, [['bag', 'Collect your bag'], ['tray', 'Place the form in the tray'], ['pen', 'Pick up the pen']], ['tray', 'bag'], async (ok, seq) => {
-        hideToast();
+        hideFb();
         if (ok) { seq.good(); sfx('ok'); return done(); }
         sfx('no'); await seq.shake();
-        if (++misses === 1) { setHint('Find the action words and listen for ‘then’.'); pulse($$('.hl', sayEl)); await c.fb('fix', 'Picking up the pen is not in the instruction. Find the action words and listen for ‘then’.'); seq.reset(); }
+        if (++misses === 1) { setHint('Find the action words and listen for ‘then’.', hintGlow); hintGlow(); await c.fb('fix', 'Picking up the pen is not in the instruction. Find the action words and listen for ‘then’.'); seq.reset(); }
         else { sfx('reveal'); shown = true; await seq.demo(c); done(); }
       });
-      c.ask(q);
+      c.ask();
     });
     c.play(gsap.timeline().add(office.submit()).add(office.collectBag())); // first the tray, then the bag
     await c.done(shown ? 'show' : 'good', shown ? 'First place the form in the tray, then collect the bag.' : 'You found the instruction and followed both actions in order.');
     c.next();
   } };
 
-  /* Screen 17 — learning screen (G4): what Ananya did, then Stage 2 is done */
-  const s17 = { id: '17', layout: 'teach', office: true, label: 'Registration complete', run: async c => {
+  /* Screen 17 — learning screen: what Ananya did, then Stage 2 is done */
+  const s17 = { id: '17', office: true, label: 'Registration complete', run: async c => {
     office.form(0); office.show('arrive'); // the officer holds the checked form; Ananya has her bag and is ready to go
-    tcard.innerHTML = `<h2 class="t-head">Look at what you helped Ananya do.</h2>
-      <div class="done-wrap"><div><div class="done-pic"></div><div class="sayslot" style="height:96px;margin-top:12px"></div></div>
-        <div class="done-card"><h2>Registration complete!</h2><ol>${['Identify the instruction', 'Find the action words', 'Follow the order'].map(t => `<li><i>${I.check}</i>${t}</li>`).join('')}</ol></div></div>
-      <div class="t-foot"><button type="button" class="btn primary gotit" hidden>Finish Stage 2</button></div>`;
-    const pic = boxOf($('.done-pic', tcard)), ss = boxOf($('.sayslot', tcard));
-    office.place({ ...pic, r: 16, fy: .45 });
-    Object.assign(sayEl.style, { left: `${ss.x}px`, top: `${ss.y}px`, width: `${ss.w}px`, height: `${ss.h}px` });
+    setInstr('Look at what you helped Ananya do.');
+    fill(`<div class="lay w55"><div class="box pic"><div class="oslot" style="height:272px"></div><div class="ostrip"></div></div>
+      <div class="box done-card"><h3>Registration complete!</h3><ol>${['Identify the instruction', 'Find the action words', 'Follow the order'].map(t => `<li><i>${I.check}</i>${t}</li>`).join('')}</ol></div></div>`);
+    $('.ostrip', body).append(sayEl);
     sayEl.dataset.on = '1';
-    const gotit = $('.gotit', tcard), head = $('.t-head', tcard);
-    gsap.from('.done-card li', { x: 30, opacity: 0, stagger: .2, duration: .4, delay: .3, ease: 'back.out(1.6)' });
+    office.place({ ...posOf($('.oslot', body)), r: 18, top: true, fy: .45 }, c.officeFrom ? .9 : 0);
+    gsap.from('.done-card li', { x: 30, opacity: 0, stagger: .2, duration: .4, delay: .5, ease: 'back.out(1.6)' });
     await c.wait(.8);
-    await c.say('narrator', head.textContent, head);
+    await c.ask();
     await c.say('officer', 'Your registration is complete.');
     await c.say('ananya', 'Thank you!');
     await c.say('narrator', 'You helped Ananya identify instructions, understand action words and follow the steps in the correct order.');
     await c.play(office.leave());
-    gotit.hidden = false; pop(gotit); gotit.focus({ preventScroll: true });
-    await c.button(gotit);
+    await c.settle();
     stageDone(c, 1);
   } };
 
   const SCREENS = [s01, s02, s03, roundScreen(0), roundScreen(1), roundScreen(2), roundScreen(3), roundScreen(4), s09, s10, s11, s12, s13, s14, s15, s16, s17];
 
-  /* ---------- F1: stages screen (roadmap) ---------- */
-  let picked = 0, firstStart = true;
-  const nextStage = () => { const k = STAGES.findIndex((_, j) => !done.has(j)); return k < 0 ? 0 : k; };
-  let swTop = null;
-  function renderHub() {
-    const S = STAGES[picked], up = STAGES.findIndex((_, j) => !done.has(j));
-    hub.innerHTML = `<div class="hub-left"><p class="crumb">Segment 4</p><h1>Instructions and Debrief</h1>
-      <ol class="road">${STAGES.map((s, k) => `<li><button type="button" class="stop${k === picked ? ' on' : ''}${done.has(k) ? ' done' : ''}" data-k="${k}" aria-pressed="${k === picked}">
-        <span class="num">${k + 1}</span><span class="sdot">${done.has(k) ? I.check : ''}</span><span class="nm"><b>${s.name}</b><small>Listen · about ${s.min} min${done.has(k) ? ' · Done' : k === up ? ' · <em>Up next</em>' : ''}</small></span></button></li>`).join('')}</ol>
-      <img class="hub-sw" src="assets/swiftee/base.webp" alt=""></div>
-      <section class="hub-card" style="--sc:${S.color}"><div><p class="kick">Stage ${picked + 1}</p><h2>${S.name}</h2><p class="blurb">${S.blurb}</p>
-        <div class="stats">${S.stats.map(([x, y]) => `<div class="stat"><b>${x}</b><span>${y}</span></div>`).join('')}</div>
-        <button type="button" class="btn-start" id="btn-start"><i>${I.play}</i>${done.has(picked) ? 'Play again' : 'Start'}</button></div>
-        <div class="art"><span class="r1"></span><span class="r2"></span><span class="itile"><img src="${S.pic}" alt=""></span></div></section>`;
-    // Swiftee sits on the selected stage's dot and flies when the stage changes
-    const road = $('.road', hub), stop = $(`.stop[data-k="${picked}"]`, hub), dot = $('.sdot', stop), sw = $('.hub-sw', hub);
-    const left = dot.offsetLeft + dot.offsetWidth / 2 - 26, top = road.offsetTop + stop.parentElement.offsetTop + dot.offsetTop + dot.offsetHeight / 2 - 48;
-    gsap.set(sw, { left, top: swTop == null ? top : swTop });
-    if (swTop != null && swTop !== top) {
-      gsap.to(sw, { top, duration: .6, ease: 'power2.inOut' });
-      gsap.to(sw, { keyframes: { rotation: [0, -8, 8, -6, 0] }, duration: .6 });
-    } else gsap.from(sw, { y: 14, opacity: 0, duration: .45, ease: 'back.out(2)' });
-    swTop = top;
-    $$('.stop', hub).forEach(b => b.addEventListener('click', () => {
-      const k = +b.dataset.k;
-      if (k === picked) return;
-      sfx('tap'); picked = k; renderHub();
-    }));
-    $('#btn-start', hub).addEventListener('click', startStage);
-    gsap.from('.hub-card', { y: 16, opacity: 0, duration: .4, ease: 'power2.out' });
+  /* ---------- previous / next part · jump menu ---------- */
+  function syncNav() {
+    prevBtn.disabled = cur <= 0; nextBtn.disabled = cur >= SCREENS.length - 1;
+    const name = i => `${STAGES[stageOf(i)].name} · ${SCREENS[i].label}`;
+    prevBtn.title = cur > 0 ? `Back: ${name(cur - 1)}` : 'This is the first part';
+    nextBtn.title = cur < SCREENS.length - 1 ? `Next: ${name(cur + 1)}` : 'This is the last part';
+    prevBtn.setAttribute('aria-label', prevBtn.title); nextBtn.setAttribute('aria-label', nextBtn.title);
   }
+  prevBtn.addEventListener('click', () => { if (cur > 0) { sfx('tap'); openScreen(cur - 1); } });
+  nextBtn.addEventListener('click', () => { if (cur < SCREENS.length - 1) { sfx('tap'); openScreen(cur + 1); } });
+  jumpSel.innerHTML = '<option value="" disabled selected>Jump to…</option>' + STAGES.map((s, k) => `<optgroup label="${k + 1}. ${s.name}">${SCREENS.slice(s.first, s.last + 1).map((sc, j) =>
+    `<option value="${s.first + j}">${sc.label}</option>`).join('')}</optgroup>`).join('');
+  jumpSel.addEventListener('change', () => { const v = jumpSel.value; jumpSel.value = ''; if (v === '') return; loadVoices(); firstStart = false; sfx('swish'); openScreen(+v); });
+
+  /* ---------- home: the stages on a roadmap (left), the chosen stage (right) ---------- */
+  let picked = 0, firstStart = true, roadLen = null;
+  const nextStage = () => { const k = STAGES.findIndex((_, j) => !done.has(j)); return k < 0 ? 0 : k; };
+  // the line runs through the stage dots; Swiftee rides it to the chosen stage and the dot lights up when he lands
+  function drawRoad(instant) {
+    const nav = $('.roadmap', hub), svg = $('.rm-line', nav), bird = $('.rm-sw', nav), dots = $$('.rm-dot', nav), steps = $$('.rm-step', nav);
+    const pts = dots.map(d => { const p = posIn(d, nav); return { x: p.x + p.w / 2, y: p.y + p.h / 2 }; });
+    const x = pts[0].x, last = pts[pts.length - 1];
+    svg.innerHTML = `<defs><linearGradient id="rmFade" x1="0" y1="0" x2="0" y2="1"><stop offset="0" stop-color="#D9DCE2"/><stop offset="1" stop-color="#D9DCE2" stop-opacity="0"/></linearGradient></defs>
+      <path class="grey" d="M${x} ${pts[0].y}V${last.y}"/><path d="M${x} ${last.y}V${last.y + 70}" stroke="url(#rmFade)" stroke-width="2.5" fill="none"/><path class="blue" d="M${x} ${pts[0].y}V${last.y}"/>`;
+    const blue = $('.blue', svg), total = last.y - pts[0].y, target = pts[picked].y - pts[0].y;
+    blue.style.strokeDasharray = `${total} ${total + 1}`;
+    const set = len => { blue.style.strokeDashoffset = total - len; gsap.set(bird, { x: x - 26, y: pts[0].y + len - 13 }); };
+    const arrive = () => steps.forEach((li, i) => li.classList.toggle('lit', i === picked));
+    if (instant || roadLen === null || REDUCED || roadLen === target) { roadLen = target; set(target); arrive(); return; }
+    steps.forEach(li => li.classList.remove('lit'));
+    const st = { v: roadLen };
+    roadLen = target;
+    gsap.to(st, { v: target, duration: Math.min(.95, Math.max(.42, Math.abs(target - st.v) * .0026)), ease: 'power3.inOut', onUpdate: () => set(st.v), onComplete: arrive });
+    gsap.fromTo(bird, { rotation: 0 }, { keyframes: { rotation: [0, -8, 8, -6, 0] }, duration: .6 });
+  }
+  function renderHub(instant) {
+    const up = STAGES.findIndex((_, j) => !done.has(j));
+    $('.rm-steps', hub).innerHTML = STAGES.map((s, k) => `<li class="rm-step${k === picked ? ' sel' : ''}${done.has(k) ? ' done' : ''}"><button type="button" data-k="${k}" aria-pressed="${k === picked}">
+      <span class="rm-num">${k + 1}</span><span class="rm-dot">${done.has(k) ? I.check : ''}</span>
+      <span class="rm-txt"><b>${s.name}</b><small>${s.kind} · ${s.time}${done.has(k) ? ' · Done' : k === up ? ' · <span class="rm-here">Up next</span>' : ''}</small></span></button></li>`).join('');
+    const S = STAGES[picked], ov = $('.overview', hub);
+    ov.style.setProperty('--c', S.color);
+    ov.innerHTML = `<div class="ov-in"><div class="ov-main"><h3 class="ov-title">${S.name}</h3><p class="ov-short">${S.blurb}</p>
+        <div class="ov-stats">${S.stats.map(([v, l]) => `<div><b>${v}</b><span>${l}</span></div>`).join('')}</div>
+        <button type="button" class="ov-go" id="btn-start"><i>${I.play}</i><span>${done.has(picked) ? 'Play again' : 'Start'}</span></button></div>
+      <div class="ov-art" aria-hidden="true"><i class="ov-ring r1"></i><i class="ov-ring r2"></i><span class="ov-ico">${S.icon}</span></div></div>`;
+    rise([$('.ov-title', ov), $('.ov-short', ov), ...$$('.ov-stats > div', ov), $('.ov-go', ov), $('.ov-art', ov)]);
+    $$('.rm-step button', hub).forEach(b => b.addEventListener('click', () => pickStage(+b.dataset.k)));
+    $('#btn-start', hub).addEventListener('click', startStage);
+    requestAnimationFrame(() => drawRoad(instant));
+  }
+  const pickStage = k => { if (k === picked) return; sfx('tap'); picked = k; renderHub(); };
+  addEventListener('keydown', e => {
+    if (stage.dataset.layout !== 'home' || !modal.hidden) return;
+    if (['ArrowDown', 'ArrowRight'].includes(e.key) && picked < STAGES.length - 1) { e.preventDefault(); pickStage(picked + 1); }
+    if (['ArrowUp', 'ArrowLeft'].includes(e.key) && picked > 0) { e.preventDefault(); pickStage(picked - 1); }
+  });
   function startStage() { // the first tap also unlocks speech and sound in the browser
     loadVoices();
     sfx('tap');
     const q = +Q.get('screen');
     const first = firstStart && q ? Math.min(Math.max(q - 1, 0), SCREENS.length - 1) : STAGES[picked].first;
     firstStart = false;
-    go(first);
+    openScreen(first);
   }
-  function toHub() {
+  function showHub() {
     runId++;
     resume();
     resetScreen();
     officeEl.hidden = true; office.form(0);
-    stage.dataset.layout = 'hub';
+    stage.dataset.layout = 'home';
+    stage.classList.remove('no-instr');
     delete stage.dataset.screen;
-    renderHub();
-    const b = $('#btn-start', hub);
-    if (b) b.focus({ preventScroll: true });
+    cur = -1;
+    renderHub(true);
+  }
+  // back home from a stage: the cover shows the segment's name on the way
+  function toHub() {
+    if (stage.dataset.layout === 'home') return showHub();
+    hush(); killTimer();
+    cover('Segment 4', 'Instructions and Debrief', showHub);
   }
 
-  /* ---------- jump to any screen (☰, bottom-left of the panel) ---------- */
-  {
-    const jb = $('#btn-jump'), nav = $('#jump');
-    nav.innerHTML = STAGES.map((s, k) => `<h3>Stage ${k + 1}</h3>${SCREENS.slice(s.first, s.last + 1).map((sc, j) =>
-      `<button type="button" data-i="${s.first + j}">${sc.id} · ${sc.label}</button>`).join('')}`).join('');
-    jb.addEventListener('click', () => { nav.hidden = !nav.hidden; });
-    nav.addEventListener('click', e => { const b = e.target.closest('button'); if (!b) return; nav.hidden = true; loadVoices(); firstStart = false; go(+b.dataset.i); });
-  }
-
-  toHub();
-  window.Segment4 = { go: n => go(n - 1), screens: SCREENS.length, hub: toHub }; // for QA and host integration
+  showHub();
+  window.Segment4 = { go: n => openScreen(n - 1), screens: SCREENS.length, hub: toHub }; // for QA and host integration
 })();
